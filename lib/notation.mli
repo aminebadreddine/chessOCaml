@@ -15,18 +15,20 @@ type error =
 
 val error_to_string : error -> string
 (** [error_to_string e] is a message fit to show a player. It quotes what they
-    typed and says what would have worked: for an [Ambiguous] error it lists
-    the candidates, and when they differ only in the promotion piece it asks
-    for one. *)
+    typed, as typed, and says what would have worked: for an [Ambiguous] error
+    it lists the candidates, and when they differ only in the promotion piece
+    it asks for one. Castling typed as ["O-O"] or ["O-O-O"] gets a message
+    showing how to type it as the king's move. *)
 
 val parse : Position.t -> string -> (Move.t, error) result
 (** [parse pos s] is the legal move in [pos] that [s] describes.
 
     [s] is long algebraic notation: the origin and destination squares, as in
-    ["e2e4"], and for a promotion a piece letter, as in ["e7e8q"]. Surrounding
-    whitespace is ignored and letters may be in either case. Castling is
-    written as the king's move (["e1g1"]) and en passant as the capturing
-    pawn's move, as in {!Move}.
+    ["e2e4"], and for a promotion a piece letter, as in ["e7e8q"]. A hyphen
+    between the squares is allowed (["e2-e4"]), surrounding whitespace is
+    ignored, and letters may be in either case. Castling is written as the
+    king's move (["e1g1"]) and en passant as the capturing pawn's move, as in
+    {!Move}.
 
     - [Error (Malformed s)] when [s] is not in that form at all.
     - [Error (No_such_move s)] when it is, but no legal move fits it. This

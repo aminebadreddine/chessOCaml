@@ -273,6 +273,11 @@ let pinned_position = position_of_fen "4k3/4r3/8/8/8/8/4N3/4K3 w - - 0 1"
 (* The white king on e1 is in check from the rook on a1. *)
 let check_position = position_of_fen "4k3/8/8/8/8/8/8/r3K3 w - - 0 1"
 
+(* The position after 1. e4, with Black to move. *)
+let black_to_move =
+  position_of_fen
+    "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
+
 (* [describe r] is a parse result as one line of text, so that results can be
    compared with [check_string] and a failure shows the whole value. *)
 let describe = function
@@ -293,12 +298,21 @@ let test_notation_long_algebraic () =
   check_parse "a knight move" start "g1f3" ~expected:"Ok g1f3";
   check_parse "upper case and surrounding whitespace" start "  E2E4 \n"
     ~expected:"Ok e2e4";
+  check_parse "a hyphen between the squares" start "e2-e4" ~expected:"Ok e2e4";
+  check_parse "a move by Black" black_to_move "e7e5" ~expected:"Ok e7e5";
+  check_parse "White cannot move when it is Black's turn" black_to_move "d2d4"
+    ~expected:"No_such_move \"d2d4\"";
   (* Text that is not move-shaped. *)
   check_parse "empty input" start "" ~expected:"Malformed \"\"";
   check_parse "only whitespace" start "   " ~expected:"Malformed \"\"";
   check_parse "one square" start "e2" ~expected:"Malformed \"e2\"";
   check_parse "off the board" start "z9e4" ~expected:"Malformed \"z9e4\"";
   check_parse "too long" start "e2e4e5" ~expected:"Malformed \"e2e4e5\"";
+  check_parse "a hyphen in the wrong place" start "e-2e4"
+    ~expected:"Malformed \"e-2e4\"";
+  check_parse "two hyphens" start "e2--e4" ~expected:"Malformed \"e2--e4\"";
+  check_parse "castling in standard algebraic" start "O-O"
+    ~expected:"Malformed \"O-O\"";
   check_parse "promotion to a king" promotion_position "a7a8k"
     ~expected:"Malformed \"a7a8k\"";
   (* Move-shaped, but not legal. *)
@@ -321,8 +335,25 @@ let test_notation_long_algebraic () =
     ~expected:"Ok a7a8q";
   check_parse "promote to a knight, upper case" promotion_position "a7a8N"
     ~expected:"Ok a7a8n";
-  check_parse "a promotion with no piece is ambiguous" promotion_position
-    "a7a8" ~expected:"Ambiguous \"a7a8\" [a7a8n a7a8b a7a8r a7a8q]"
+  check_parse "a hyphen in a promotion" promotion_position "a7-a8r"
+    ~expected:"Ok a7a8r";
+  (* An ambiguous promotion: checked as a set, plus the order [parse]
+     promises, so the test does not depend on how [Move.compare] happens to
+     order promotion pieces. *)
+  match Notation.parse promotion_position "a7a8" with
+  | Error (Notation.Ambiguous (text, moves)) ->
+      check_string "an ambiguous promotion keeps the input" ~expected:"a7a8"
+        ~actual:text;
+      check_string "an ambiguous promotion offers all four pieces"
+        ~expected:"a7a8b a7a8n a7a8q a7a8r"
+        ~actual:
+          (String.concat " "
+             (List.sort compare (List.map Move.to_string moves)));
+      check "the candidates are sorted by Move.compare"
+        (List.sort Move.compare moves = moves)
+  | result ->
+      fail "a promotion with no piece is ambiguous"
+        ("expected Ambiguous but got " ^ describe result)
 
 let test_notation_errors () =
   let message pos text =
@@ -335,6 +366,14 @@ let test_notation_errors () =
   check "Malformed shows an example" (contains ~sub:"e2e4" malformed);
   check "No_such_move quotes the input"
     (contains ~sub:"\"e2e5\"" (message Position.initial "e2e5"));
+  check "the input is quoted as typed, not escaped"
+    (contains ~sub:"\"\xc3\xa94\"" (message Position.initial "\xc3\xa94"));
+  List.iter
+    (fun castle ->
+      check
+        (castle ^ " explains how to castle")
+        (contains ~sub:"e1g1" (message Position.initial castle)))
+    [ "O-O"; "o-o-o"; "0-0" ];
   let promotion = message promotion_position "a7a8" in
   check "an ambiguous promotion asks for a piece"
     (contains ~sub:"which piece" promotion);

@@ -32,6 +32,19 @@ let join_or = function
       let rev = List.rev words in
       String.concat ", " (List.rev (List.tl rev)) ^ " or " ^ List.hd rev
 
+(* [quote s] is [s] in double quotes, exactly as typed. [Printf]'s [%S] is
+   not used because it escapes the text as an OCaml literal, which would show
+   a player who typed "é4" the string "\195\1694". *)
+let quote s = "\"" ^ s ^ "\""
+
+(* Whether [s] looks like castling in standard algebraic notation: "O-O" or
+   "O-O-O", with letter O or digit zero, in either case. *)
+let looks_like_castling s =
+  let normalized =
+    String.map (fun c -> if c = '0' then 'O' else c) (String.uppercase_ascii s)
+  in
+  normalized = "O-O" || normalized = "O-O-O"
+
 (* Whether every move goes from the same square to the same square, so the
    moves differ only in their promotion piece. *)
 let differ_only_in_promotion = function
@@ -43,18 +56,19 @@ let differ_only_in_promotion = function
         rest
 
 let error_to_string = function
+  | Malformed s when looks_like_castling s ->
+      "To castle, type the king's move: e1g1 or e1c1 for White, e8g8 or e8c8 \
+       for Black."
   | Malformed s ->
-      Printf.sprintf
-        "I could not read %S as a move. Type the start and end squares, such \
-         as e2e4, and add a letter to promote, such as e7e8q."
-        s
-  | No_such_move s -> Printf.sprintf "%S is not a legal move here." s
+      "I could not read " ^ quote s
+      ^ " as a move. Type the start and end squares, such as e2e4, and add a \
+         letter to promote, such as e7e8q."
+  | No_such_move s -> quote s ^ " is not a legal move here."
   | Ambiguous (s, candidates) ->
       let options = join_or (List.map Move.to_string candidates) in
       if differ_only_in_promotion candidates then
-        Printf.sprintf "%S promotes a pawn: say which piece, as in %s." s
-          options
-      else Printf.sprintf "%S could mean %s." s options
+        quote s ^ " promotes a pawn: say which piece, as in " ^ options ^ "."
+      else quote s ^ " could mean " ^ options ^ "."
 
 (* ------------------------------------------------------------------ *)
 (* Step 1: syntax                                                      *)
@@ -70,11 +84,18 @@ type spec = {
   promotion : Piece.kind option;
 }
 
+(* [without_hyphen text] drops a hyphen between the two squares, so that
+   "e2-e4" reads as "e2e4". Any other text is returned unchanged. *)
+let without_hyphen text =
+  if String.length text >= 5 && text.[2] = '-' then
+    String.sub text 0 2 ^ String.sub text 3 (String.length text - 3)
+  else text
+
 (* Long algebraic: origin, destination, and an optional promotion letter, as
-   in "e2e4" and "e7e8q". [Move.of_string] already reads exactly this, in
+   in "e2e4", "e2-e4" and "e7e8q". [Move.of_string] already reads this, in
    either case, so it is reused rather than parsed a second time. *)
 let spec_of_long_algebraic text =
-  match Move.of_string text with
+  match Move.of_string (without_hyphen text) with
   | None -> None
   | Some m ->
       Some
