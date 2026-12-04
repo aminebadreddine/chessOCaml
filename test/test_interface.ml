@@ -1,5 +1,5 @@
 (** Tests for the interface layer: {!Render}, {!Notation}, {!Command},
-    and later [Session]. Owner: Amine.
+    {!Session} and {!View}. Owner: Amine.
 
     Kept apart from [test_chessOCaml.ml] so that interface work never has to
     edit the engine suite. The harness is a copy of that file's, so failures
@@ -508,6 +508,242 @@ let test_command_help () =
     every_command
 
 (* ------------------------------------------------------------------ *)
+(* Session                                                             *)
+(* ------------------------------------------------------------------ *)
+
+(* A session on [game], or a new game, drawn plainly, with a seeded random
+   state so the computer's moves are the same on every run. *)
+let new_session ?bot ?(seed = 0) ?(game = Game.create ()) () =
+  let s, _ =
+    Session.create ~style:Render.Plain ?bot
+      ~rng:(Random.State.make [| seed |])
+      game
+  in
+  s
+
+(* [run s lines] types each line in turn. It is the final session, with every
+   message and action replied along the way. *)
+let run s lines =
+  List.fold_left
+    (fun (s, messages, actions) line ->
+      let s, (reply : Session.reply) = Session.handle s line in
+      (s, messages @ reply.messages, actions @ reply.actions))
+    (s, [], []) lines
+
+(* The moves of the session's game, as "e2e4 e7e5". *)
+let played s =
+  String.concat " " (List.map Move.to_string (Game.moves (Session.game s)))
+
+let said ~sub messages = List.exists (contains ~sub) messages
+let fools_mate = [ "f2f3"; "e7e5"; "g2g4"; "d8h4" ]
+
+let test_session_moves () =
+  let s, messages, _ = run (new_session ()) [ "e2e4"; "e7e5" ] in
+  check_string "moves are played in turn" ~expected:"e2e4 e7e5"
+    ~actual:(played s);
+  check "a move by the human gets no message" (messages = []);
+  let s, messages, _ = run s [ "e2e5" ] in
+  check_string "an illegal move changes nothing" ~expected:"e2e4 e7e5"
+    ~actual:(played s);
+  check "an illegal move is explained" (said ~sub:"not a legal move" messages);
+  let s, messages, _ = run s [ "undo 2" ] in
+  check_string "a malformed command changes nothing" ~expected:"e2e4 e7e5"
+    ~actual:(played s);
+  check "a malformed command is explained"
+    (said ~sub:"does not take anything" messages);
+  (* After checkmate, a move is refused because the game is over, not
+     because it is illegal. *)
+  let s, _, _ = run (new_session ()) fools_mate in
+  check "fool's mate is checkmate"
+    (Engine.status (Session.game s) = Status.Checkmate Color.White);
+  let s, messages, _ = run s [ "a2a3" ] in
+  check "no move after checkmate" (Game.ply (Session.game s) = 4);
+  check "the game is over, and the player is told so"
+    (said ~sub:"The game is over" messages)
+
+let test_session_undo () =
+  let s, _, _ = run (new_session ()) [ "e2e4"; "e7e5"; "undo" ] in
+  check_string "undo takes back one move" ~expected:"e2e4" ~actual:(played s);
+  let s, messages, _ = run (new_session ()) [ "undo" ] in
+  check "nothing to undo at the start"
+    (said ~sub:"no move to take back" messages);
+  check_string "and the game is unchanged" ~expected:"" ~actual:(played s);
+  let s, _, _ = run (new_session ()) (fools_mate @ [ "undo" ]) in
+  check "undo works after checkmate" (Game.ply (Session.game s) = 3);
+  (* With the computer playing, undo takes back its reply as well. *)
+  let s, _, _ = run (new_session ~bot:Color.Black ()) [ "e2e4"; "d2d4" ] in
+  check_int "two moves each" ~expected:4 ~actual:(Game.ply (Session.game s));
+  let s, _, _ = run s [ "undo" ] in
+  check_int "undo takes back the human's move and the computer's"
+    ~expected:2 ~actual:(Game.ply (Session.game s));
+  check "and it is the human's turn" (Game.turn (Session.game s) = Color.White);
+  (* The computer moved first, so the human has nothing to take back. *)
+  let s, messages, _ = run (new_session ~bot:Color.White ()) [ "undo" ] in
+  check "nothing to undo when only the computer has moved"
+    (said ~sub:"no move to take back" messages);
+  check_int "and its move stays" ~expected:1 ~actual:(Game.ply (Session.game s))
+
+let test_session_bot () =
+  let s = new_session ~bot:Color.White () in
+  check_int "a computer playing White moves at once" ~expected:1
+    ~actual:(Game.ply (Session.game s));
+  check "and the human sees the board from Black's side"
+    (Session.perspective s = Color.Black);
+  let s, messages, _ = run (new_session ~bot:Color.Black ()) [ "e2e4" ] in
+  check_int "the computer replies to a move" ~expected:2
+    ~actual:(Game.ply (Session.game s));
+  check "and says what it played" (said ~sub:"Black plays " messages);
+  let moves_with seed =
+    let s, _, _ =
+      run (new_session ~bot:Color.Black ~seed ()) [ "e2e4"; "d2d4"; "g1f3" ]
+    in
+    played s
+  in
+  check_string "a seeded computer plays the same moves every time"
+    ~expected:(moves_with 7) ~actual:(moves_with 7);
+  (* Turning the computer on when it is its turn makes it move. *)
+  let s, messages, _ = run (new_session ()) [ "bot white" ] in
+  check_int "bot white at the start moves at once" ~expected:1
+    ~actual:(Game.ply (Session.game s));
+  check "and says who plays what" (said ~sub:"you play Black" messages);
+  let s, _, _ = run s [ "bot off"; "e7e5" ] in
+  check_int "after bot off, nobody replies" ~expected:2
+    ~actual:(Game.ply (Session.game s));
+  check "the computer is off" (Session.bot s = None);
+  (* The computer stops when the game ends. *)
+  let s, _, _ = run (new_session ()) [ "f2f3"; "e7e5"; "g2g4" ] in
+  let s, _, _ = run s [ "bot white"; "d8h4" ] in
+  check "the computer does not move after it is mated"
+    (Game.ply (Session.game s) = 4
+    && Engine.status (Session.game s) = Status.Checkmate Color.White)
+
+let test_session_moves_list () =
+  let s, messages, _ = run (new_session ()) [ "moves g1" ] in
+  check "moves g1 lists the knight's moves"
+    (said ~sub:"White knight on g1 can move to f3 h3." messages);
+  check "and selects g1" (Session.selected s = Some (sq "g1"));
+  let kept, _, _ = run s [ "flip" ] in
+  check "flip keeps the selection" (Session.selected kept = Some (sq "g1"));
+  let cleared, _, _ = run s [ "fen" ] in
+  check "any other command clears it" (Session.selected cleared = None);
+  let s, messages, _ = run (new_session ()) [ "moves e7" ] in
+  check "the other side's piece is not selected" (Session.selected s = None);
+  check "and the player is told whose turn it is"
+    (said ~sub:"it is White's turn" messages);
+  let s, messages, _ = run (new_session ()) [ "moves e4" ] in
+  check "an empty square is not selected" (Session.selected s = None);
+  check "and is reported" (said ~sub:"There is no piece on e4." messages);
+  let _, messages, _ = run (new_session ()) [ "moves d1" ] in
+  check "a piece with no moves says so"
+    (said ~sub:"White queen on d1 has no legal moves." messages);
+  let _, messages, _ = run (new_session ()) [ "moves" ] in
+  check "moves lists every piece that can move, a line each"
+    (said ~sub:"Legal moves for White:
+  b1: a3 c3
+  g1: f3 h3
+  a2: a3 a4"
+       messages);
+  let _, messages, _ = run (new_session ()) (fools_mate @ [ "moves" ]) in
+  check "no moves to list once the game is over"
+    (said ~sub:"The game is over" messages)
+
+let test_session_settings () =
+  let s = new_session () in
+  check "the board starts from White's side"
+    (Session.perspective s = Color.White);
+  let s, _, _ = run s [ "flip" ] in
+  check "flip turns it" (Session.perspective s = Color.Black);
+  check "a new session is fancy by default"
+    (Session.style (fst (Session.create (Game.create ()))) = Render.Fancy);
+  let s, _, _ = run s [ "style" ] in
+  check "style switches plain to fancy" (Session.style s = Render.Fancy);
+  let s, _, _ = run s [ "style" ] in
+  check "and back" (Session.style s = Render.Plain);
+  (* new keeps the settings. *)
+  let s, _, _ =
+    run (new_session ~bot:Color.Black ()) [ "flip"; "e2e4"; "new" ]
+  in
+  check_int "new starts again" ~expected:0 ~actual:(Game.ply (Session.game s));
+  check "and keeps the computer" (Session.bot s = Some Color.Black);
+  check "and the perspective" (Session.perspective s = Color.Black)
+
+let test_session_actions () =
+  let s, _, _ = run (new_session ()) [ "e2e4" ] in
+  let after, _, actions = run s [ "save my game.chess" ] in
+  check "save asks for the game to be written"
+    (actions = [ Session.Save ("my game.chess", Session.game s) ]);
+  check "and changes nothing" (Session.game after == Session.game s);
+  let _, _, actions = run s [ "load old.chess" ] in
+  check "load asks for a file to be read"
+    (actions = [ Session.Load "old.chess" ]);
+  let _, _, actions = run s [ "quit" ] in
+  check "quit asks to stop" (actions = [ Session.Quit ]);
+  let _, messages, _ = run (new_session ()) [ "fen" ] in
+  check "fen shows the position" (messages = [ Fen.initial ]);
+  let _, messages, _ = run (new_session ()) [ "help" ] in
+  check "help shows the commands"
+    (messages = [ String.sub Command.help 0 (String.length Command.help - 1) ]);
+  (* Finishing a load: the game is replaced and the computer may move. *)
+  let loaded =
+    Game.apply_unchecked (Game.create ()) (Move.make (sq "e2") (sq "e4"))
+  in
+  let s, _ = Session.load (new_session ~bot:Color.Black ()) loaded in
+  check_int "after a load the computer moves if it is its turn" ~expected:2
+    ~actual:(Game.ply (Session.game s))
+
+(* ------------------------------------------------------------------ *)
+(* View                                                                *)
+(* ------------------------------------------------------------------ *)
+
+let has s highlight square = List.mem (sq square, highlight) (View.highlights s)
+
+let test_view () =
+  let start = new_session () in
+  check "nothing is highlighted at the start" (View.highlights start = []);
+  check_string "the status line at the start" ~expected:"Move 1. White to move."
+    ~actual:(View.status_line start);
+  check_string "a plain screen is the board and the status line"
+    ~expected:(Board.to_ascii Board.initial ^ "Move 1. White to move.
+")
+    ~actual:(View.render start);
+  let s, _, _ = run start [ "e2e4" ] in
+  check "the last move is highlighted"
+    (has s Render.Last_move "e2" && has s Render.Last_move "e4");
+  check_string "and named on the status line"
+    ~expected:"Move 1. Black to move. Last move: e2e4."
+    ~actual:(View.status_line s);
+  let s, _, _ = run start [ "moves g1" ] in
+  check "the selected square and its targets are highlighted"
+    (has s Render.Selected "g1" && has s Render.Target "f3"
+    && has s Render.Target "h3");
+  let mated, _, _ = run start fools_mate in
+  check "a mated king is highlighted" (has mated Render.Check "e1");
+  check_string "checkmate names the winner" ~expected:"Checkmate: Black wins."
+    ~actual:(View.status_line mated);
+  let checked = new_session ~game:(Game.of_position check_position) () in
+  check "a king in check is highlighted" (has checked Render.Check "e1");
+  check_string "check is on the status line"
+    ~expected:"Move 1. White to move, in check."
+    ~actual:(View.status_line checked);
+  let stalemate =
+    new_session
+      ~game:
+        (Game.of_position
+           (position_of_fen "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"))
+      ()
+  in
+  check_string "a draw gives its reason" ~expected:"Draw by stalemate."
+    ~actual:(View.status_line stalemate);
+  (* The computer's first move depends on the seed, so the expected line is
+     built from the move it actually played. *)
+  let computer_white = new_session ~bot:Color.White () in
+  check_string "the computer's side is on the status line"
+    ~expected:
+      ("Move 1. Black to move. Last move: " ^ played computer_white
+     ^ ". (The computer plays White.)")
+    ~actual:(View.status_line computer_white)
+
+(* ------------------------------------------------------------------ *)
 (* Runner                                                              *)
 (* ------------------------------------------------------------------ *)
 
@@ -531,6 +767,13 @@ let () =
       ("command: parsing", test_command_parse);
       ("command: errors", test_command_errors);
       ("command: help and printing", test_command_help);
+      ("session: moves", test_session_moves);
+      ("session: undo", test_session_undo);
+      ("session: the computer", test_session_bot);
+      ("session: listing moves", test_session_moves_list);
+      ("session: settings", test_session_settings);
+      ("session: actions", test_session_actions);
+      ("view", test_view);
     ];
   Printf.printf "\n%d interface checks, %d failures\n" !checks !failures;
   if !failures > 0 then exit 1
