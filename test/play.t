@@ -143,3 +143,73 @@ A bad option is refused with status 2.
 The end of input quits like "quit", with status 0.
 
   $ chessOCaml --plain </dev/null >/dev/null
+
+Saving and loading
+
+"save" writes the file Persist describes: the starting position in FEN, then
+the moves. With no file named it uses game.chess.
+
+  $ chessOCaml --plain <<EOF | sed 's/^> //' | grep Saved
+  > e2e4
+  > e7e5
+  > save
+  > g1f3
+  > save opening.chess
+  > EOF
+  Saved to game.chess.
+  Saved to opening.chess.
+  $ cat game.chess
+  rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+  e2e4 e7e5
+  $ cat opening.chess
+  rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+  e2e4 e7e5 g1f3
+
+--load starts from a saved game. The moves are replayed, so the history comes
+back with them: undo takes back a move that was played before the save.
+
+  $ chessOCaml --plain --load opening.chess <<EOF | sed 's/^> //' | grep -E "Move"
+  > undo
+  > EOF
+  Move 2. Black to move. Last move: g1f3.
+  Move 2. White to move. Last move: e7e5.
+
+"load" replaces the game being played, and the computer moves at once if it
+is its turn.
+
+  $ chessOCaml --plain --bot black --seed 0 <<EOF | sed 's/^> //' | grep -E "Loaded|plays" | sed -E 's/[a-h][1-8][a-h][1-8][qrbn]?/<move>/g'
+  > load opening.chess
+  > EOF
+  Move 1. White to move. (The computer plays Black.)
+  Loaded opening.chess.
+  Black plays <move>.
+  Move 3. White to move. Last move: <move>. (The computer plays Black.)
+
+A save that fails is reported, and the game goes on.
+
+  $ chessOCaml --plain <<EOF | sed 's/^> //' | grep -E "Could not|Move 1"
+  > save no/such/folder/game.chess
+  > EOF
+  Move 1. White to move.
+  Could not save to no/such/folder/game.chess: no/such/folder/game.chess: No such file or directory
+  Move 1. White to move.
+
+A save file that cannot be loaded at startup is an error: the reason goes to
+standard error and the status is 1.
+
+  $ chessOCaml --load missing.chess
+  Could not load missing.chess: missing.chess: No such file or directory
+  [1]
+  $ echo "not a position" > broken.chess
+  $ chessOCaml --load broken.chess
+  Could not load broken.chess: the first line is not a position: FEN has six space-separated fields, got 3
+  [1]
+
+The "load" command reports the same errors and keeps the current game.
+
+  $ chessOCaml --plain <<EOF | sed 's/^> //' | grep -E "Could not|Move 1"
+  > load broken.chess
+  > EOF
+  Move 1. White to move.
+  Could not load broken.chess: the first line is not a position: FEN has six space-separated fields, got 3
+  Move 1. White to move.
