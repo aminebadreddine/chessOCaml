@@ -1,7 +1,5 @@
 (** Legality and game outcome. {b Owner: Shehroze. Backup: Jah.}
 
-    Draft interface; the owner should change it and tell the group.
-
     This module is where "pseudo-legal" becomes "legal". The standard way, and
     the right one for this project, is generate-then-filter: take each
     pseudo-legal move, play it with {!Position.apply_unchecked}, and discard it
@@ -14,7 +12,11 @@ val is_in_check : Position.t -> Color.t -> bool
 
 val is_legal : Position.t -> Move.t -> bool
 (** [is_legal pos move] is whether [move] is pseudo-legal in [pos] and does not
-    leave the mover's own king in check. *)
+    leave the mover's own king in check. A castle (the king moving two files)
+    is also illegal if the king is in check now or passes over an attacked
+    square; the square the rook passes over when castling long may be
+    attacked. A move that is not pseudo-legal at all, such as one from an
+    empty square, is not legal. *)
 
 val legal_moves : Position.t -> Move.t list
 (** [legal_moves pos] is every legal move for the side to move. An empty list
@@ -34,4 +36,5 @@ val status : Game.t -> Status.t
 
 val is_insufficient_material : Position.t -> bool
 (** [is_insufficient_material pos] is whether neither side can possibly mate:
-    king against king, king and bishop, or king and knight. Optional for V1. *)
+    king against king, king and bishop, or king and knight. Rarer dead
+    positions, such as bishops of one color on each side, are not detected. *)
