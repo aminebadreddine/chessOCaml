@@ -1,5 +1,5 @@
-(** Tests for the interface layer: {!Render}, {!Notation}, and later
-    [Command] and [Session]. Owner: Amine.
+(** Tests for the interface layer: {!Render}, {!Notation}, {!Command},
+    and later [Session]. Owner: Amine.
 
     Kept apart from [test_chessOCaml.ml] so that interface work never has to
     edit the engine suite. The harness is a copy of that file's, so failures
@@ -388,6 +388,126 @@ let test_notation_errors () =
     && not (contains ~sub:"which piece" other))
 
 (* ------------------------------------------------------------------ *)
+(* Command                                                             *)
+(* ------------------------------------------------------------------ *)
+
+(* [describe_command r] is a parse result as one line of text, so results can
+   be compared with [check_string] and a failure shows the whole value. *)
+let describe_command = function
+  | Ok c -> "Ok " ^ Command.to_string c
+  | Error message -> "Error " ^ message
+
+let check_command name line ~expected =
+  check_string name ~expected ~actual:(describe_command (Command.parse line))
+
+(* One of every command, with and without arguments. *)
+let every_command =
+  Command.
+    [
+      Move "e2e4";
+      Moves None;
+      Moves (Some (sq "e2"));
+      Undo;
+      Flip;
+      Style;
+      Bot (Some Color.White);
+      Bot (Some Color.Black);
+      Bot None;
+      Save default_save_file;
+      Save "my game.chess";
+      Load "my game.chess";
+      New;
+      Fen;
+      Help;
+      Quit;
+    ]
+
+let test_command_parse () =
+  (* Commands with no arguments. *)
+  check_command "undo" "undo" ~expected:"Ok undo";
+  check_command "flip" "flip" ~expected:"Ok flip";
+  check_command "style" "style" ~expected:"Ok style";
+  check_command "new" "new" ~expected:"Ok new";
+  check_command "fen" "fen" ~expected:"Ok fen";
+  check_command "help" "help" ~expected:"Ok help";
+  check_command "quit" "quit" ~expected:"Ok quit";
+  check_command "a name in upper case" "UNDO" ~expected:"Ok undo";
+  check_command "surrounding whitespace" "  \tflip \n" ~expected:"Ok flip";
+  check_command "? is help" "?" ~expected:"Ok help";
+  check_command "exit is quit" "Exit" ~expected:"Ok quit";
+  (* moves *)
+  check_command "moves alone" "moves" ~expected:"Ok moves";
+  check_command "moves from a square" "moves e2" ~expected:"Ok moves e2";
+  check_command "a square in upper case" "MOVES E2" ~expected:"Ok moves e2";
+  check_command "a tab between name and square" "moves\te2"
+    ~expected:"Ok moves e2";
+  (* bot *)
+  check_command "bot white" "bot white" ~expected:"Ok bot white";
+  check_command "bot black, mixed case" "Bot Black" ~expected:"Ok bot black";
+  check_command "bot off" "bot off" ~expected:"Ok bot off";
+  (* save and load *)
+  check_command "save with no file uses the default" "save"
+    ~expected:("Ok save " ^ Command.default_save_file);
+  check_command "save to a file whose name has spaces and capitals"
+    "save  Games/My Game.chess " ~expected:"Ok save Games/My Game.chess";
+  check_command "load a file" "load old.chess" ~expected:"Ok load old.chess";
+  (* Anything else is a move, kept as typed for Notation to check. *)
+  check_command "a move" "e2e4" ~expected:"Ok e2e4";
+  check_command "a move keeps its case" " Nf3 " ~expected:"Ok Nf3";
+  check_command "a line that is no command is a move" "hello there"
+    ~expected:"Ok hello there";
+  check_command "a command name inside a word is not the command" "undone"
+    ~expected:"Ok undone"
+
+let test_command_errors () =
+  let error line =
+    match Command.parse line with
+    | Ok c -> "parsed as " ^ Command.to_string c
+    | Error message -> message
+  in
+  let check_error name line ~mentions =
+    check name (List.for_all (fun sub -> contains ~sub (error line)) mentions)
+  in
+  check_error "a blank line asks for a move" "" ~mentions:[ "e2e4"; "help" ];
+  check_error "a line of spaces asks for a move" "   \t"
+    ~mentions:[ "e2e4"; "help" ];
+  check_error "undo takes nothing" "undo 2" ~mentions:[ "undo" ];
+  check_error "quit takes nothing" "quit now" ~mentions:[ "quit" ];
+  check_error "moves takes a real square" "moves e9"
+    ~mentions:[ "moves"; "square" ];
+  check_error "moves takes one square" "moves e2 e4" ~mentions:[ "moves" ];
+  check_error "bot needs a side" "bot" ~mentions:[ "white"; "black"; "off" ];
+  check_error "bot needs a real side" "bot green"
+    ~mentions:[ "white"; "black"; "off" ];
+  check_error "load needs a file" "load" ~mentions:[ "load"; "file" ]
+
+let test_command_help () =
+  let first_word c =
+    match String.split_on_char ' ' (Command.to_string c) with
+    | word :: _ -> word
+    | [] -> ""
+  in
+  List.iter
+    (fun c ->
+      match c with
+      | Command.Move _ -> ()
+      | _ ->
+          let name = first_word c in
+          check ("help lists " ^ name)
+            (contains ~sub:("  " ^ name) Command.help))
+    every_command;
+  check "help explains how to type a move" (contains ~sub:"e2e4" Command.help);
+  check "help lists the aliases" (contains ~sub:"exit" Command.help);
+  check "help ends with a newline"
+    (String.ends_with ~suffix:"\n" Command.help);
+  (* to_string is what parse reads back. *)
+  List.iter
+    (fun c ->
+      let text = Command.to_string c in
+      check ("parse reads back " ^ text) (Command.parse text = Ok c))
+    every_command
+
+(* ------------------------------------------------------------------ *)
 (* Runner                                                              *)
 (* ------------------------------------------------------------------ *)
 
@@ -408,6 +528,9 @@ let () =
       ("render: highlights", test_render_highlights);
       ("notation: long algebraic", test_notation_long_algebraic);
       ("notation: error messages", test_notation_errors);
+      ("command: parsing", test_command_parse);
+      ("command: errors", test_command_errors);
+      ("command: help and printing", test_command_help);
     ];
   Printf.printf "\n%d interface checks, %d failures\n" !checks !failures;
   if !failures > 0 then exit 1
