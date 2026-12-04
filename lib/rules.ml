@@ -9,7 +9,8 @@ let is_in_check (pos : Position.t) (color : Color.t) : bool =
 
 (* castling is the one move where checking where the king lands isnt enough.
    you also cant castle out of check or through an attacked square.
-   *)
+   movegen doesnt make castling moves yet but once it does this catches them.
+   a castle = the king moving two files *)
 let castle_ok (pos : Position.t) (move : Move.t) : bool =
   let me = Position.turn pos in
   match Position.piece_at pos move.from with

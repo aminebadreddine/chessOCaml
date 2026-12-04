@@ -1,5 +1,5 @@
-(** Tests for the interface layer: {!Render}, and later [Command] and
-    [Session]. Owner: Amine.
+(** Tests for the interface layer: {!Render}, {!Notation}, {!Command},
+    {!Session} and {!View}. Owner: Amine.
 
     Kept apart from [test_chessOCaml.ml] so that interface work never has to
     edit the engine suite. The harness is a copy of that file's, so failures
@@ -256,6 +256,517 @@ let test_render_highlights () =
             Board.initial))
 
 (* ------------------------------------------------------------------ *)
+(* Notation: long algebraic                                            *)
+(* ------------------------------------------------------------------ *)
+
+let position_of_fen fen =
+  match Fen.to_position fen with
+  | Ok pos -> pos
+  | Error reason -> failwith ("test bug: bad FEN " ^ fen ^ ": " ^ reason)
+
+(* A white pawn on a7 about to promote, with nothing on a8. *)
+let promotion_position = position_of_fen "4k3/P7/8/8/8/8/8/4K3 w - - 0 1"
+
+(* The white knight on e2 is pinned to its king by the rook on e7. *)
+let pinned_position = position_of_fen "4k3/4r3/8/8/8/8/4N3/4K3 w - - 0 1"
+
+(* The white king on e1 is in check from the rook on a1. *)
+let check_position = position_of_fen "4k3/8/8/8/8/8/8/r3K3 w - - 0 1"
+
+(* The position after 1. e4, with Black to move. *)
+let black_to_move =
+  position_of_fen
+    "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
+
+(* [describe r] is a parse result as one line of text, so that results can be
+   compared with [check_string] and a failure shows the whole value. *)
+let describe = function
+  | Ok m -> "Ok " ^ Move.to_string m
+  | Error (Notation.Malformed s) -> Printf.sprintf "Malformed %S" s
+  | Error (Notation.No_such_move s) -> Printf.sprintf "No_such_move %S" s
+  | Error (Notation.Ambiguous (s, moves)) ->
+      Printf.sprintf "Ambiguous %S [%s]" s
+        (String.concat " " (List.map Move.to_string moves))
+
+let check_parse name pos text ~expected =
+  check_string name ~expected ~actual:(describe (Notation.parse pos text))
+
+let test_notation_long_algebraic () =
+  let start = Position.initial in
+  (* Legal moves are read. *)
+  check_parse "a pawn push" start "e2e4" ~expected:"Ok e2e4";
+  check_parse "a knight move" start "g1f3" ~expected:"Ok g1f3";
+  check_parse "upper case and surrounding whitespace" start "  E2E4 \n"
+    ~expected:"Ok e2e4";
+  check_parse "a hyphen between the squares" start "e2-e4" ~expected:"Ok e2e4";
+  check_parse "a move by Black" black_to_move "e7e5" ~expected:"Ok e7e5";
+  check_parse "White cannot move when it is Black's turn" black_to_move "d2d4"
+    ~expected:"No_such_move \"d2d4\"";
+  (* Text that is not move-shaped. *)
+  check_parse "empty input" start "" ~expected:"Malformed \"\"";
+  check_parse "only whitespace" start "   " ~expected:"Malformed \"\"";
+  check_parse "one square" start "e2" ~expected:"Malformed \"e2\"";
+  check_parse "off the board" start "z9e4" ~expected:"Malformed \"z9e4\"";
+  check_parse "too long" start "e2e4e5" ~expected:"Malformed \"e2e4e5\"";
+  check_parse "a hyphen in the wrong place" start "e-2e4"
+    ~expected:"Malformed \"e-2e4\"";
+  check_parse "two hyphens" start "e2--e4" ~expected:"Malformed \"e2--e4\"";
+  check_parse "castling in standard algebraic" start "O-O"
+    ~expected:"Malformed \"O-O\"";
+  check_parse "promotion to a king" promotion_position "a7a8k"
+    ~expected:"Malformed \"a7a8k\"";
+  (* Move-shaped, but not legal. *)
+  check_parse "a pawn cannot move three squares" start "e2e5"
+    ~expected:"No_such_move \"e2e5\"";
+  check_parse "from an empty square" start "e4e5"
+    ~expected:"No_such_move \"e4e5\"";
+  check_parse "the other side's piece" start "e7e5"
+    ~expected:"No_such_move \"e7e5\"";
+  check_parse "a promotion letter on an ordinary move" start "e2e4q"
+    ~expected:"No_such_move \"e2e4q\"";
+  check_parse "a pinned piece cannot move" pinned_position "e2c3"
+    ~expected:"No_such_move \"e2c3\"";
+  check_parse "the king cannot stay in check" check_position "e1f1"
+    ~expected:"No_such_move \"e1f1\"";
+  check_parse "the king can step out of check" check_position "e1e2"
+    ~expected:"Ok e1e2";
+  (* Promotion. *)
+  check_parse "promote to a queen" promotion_position "a7a8q"
+    ~expected:"Ok a7a8q";
+  check_parse "promote to a knight, upper case" promotion_position "a7a8N"
+    ~expected:"Ok a7a8n";
+  check_parse "a hyphen in a promotion" promotion_position "a7-a8r"
+    ~expected:"Ok a7a8r";
+  (* An ambiguous promotion: checked as a set, plus the order [parse]
+     promises, so the test does not depend on how [Move.compare] happens to
+     order promotion pieces. *)
+  match Notation.parse promotion_position "a7a8" with
+  | Error (Notation.Ambiguous (text, moves)) ->
+      check_string "an ambiguous promotion keeps the input" ~expected:"a7a8"
+        ~actual:text;
+      check_string "an ambiguous promotion offers all four pieces"
+        ~expected:"a7a8b a7a8n a7a8q a7a8r"
+        ~actual:
+          (String.concat " "
+             (List.sort compare (List.map Move.to_string moves)));
+      check "the candidates are sorted by Move.compare"
+        (List.sort Move.compare moves = moves)
+  | result ->
+      fail "a promotion with no piece is ambiguous"
+        ("expected Ambiguous but got " ^ describe result)
+
+let test_notation_errors () =
+  let message pos text =
+    match Notation.parse pos text with
+    | Ok _ -> failwith ("test bug: " ^ text ^ " parsed")
+    | Error e -> Notation.error_to_string e
+  in
+  let malformed = message Position.initial "hello" in
+  check "Malformed quotes the input" (contains ~sub:"\"hello\"" malformed);
+  check "Malformed shows an example" (contains ~sub:"e2e4" malformed);
+  check "No_such_move quotes the input"
+    (contains ~sub:"\"e2e5\"" (message Position.initial "e2e5"));
+  check "the input is quoted as typed, not escaped"
+    (contains ~sub:"\"\xc3\xa94\"" (message Position.initial "\xc3\xa94"));
+  List.iter
+    (fun castle ->
+      check
+        (castle ^ " explains how to castle")
+        (contains ~sub:"e1g1" (message Position.initial castle)))
+    [ "O-O"; "o-o-o"; "0-0" ];
+  let promotion = message promotion_position "a7a8" in
+  check "an ambiguous promotion asks for a piece"
+    (contains ~sub:"which piece" promotion);
+  check "an ambiguous promotion lists the choices"
+    (contains ~sub:"a7a8n, a7a8b, a7a8r or a7a8q" promotion);
+  let knights =
+    [ Move.make (sq "b1") (sq "d2"); Move.make (sq "f3") (sq "d2") ]
+  in
+  let other = Notation.error_to_string (Notation.Ambiguous ("Nd2", knights)) in
+  check "any other ambiguity lists the moves without mentioning promotion"
+    (contains ~sub:"b1d2 or f3d2" other
+    && not (contains ~sub:"which piece" other))
+
+(* ------------------------------------------------------------------ *)
+(* Command                                                             *)
+(* ------------------------------------------------------------------ *)
+
+(* [describe_command r] is a parse result as one line of text, so results can
+   be compared with [check_string] and a failure shows the whole value. *)
+let describe_command = function
+  | Ok c -> "Ok " ^ Command.to_string c
+  | Error message -> "Error " ^ message
+
+let check_command name line ~expected =
+  check_string name ~expected ~actual:(describe_command (Command.parse line))
+
+(* One of every command, with and without arguments. *)
+let every_command =
+  Command.
+    [
+      Move "e2e4";
+      Moves None;
+      Moves (Some (sq "e2"));
+      Undo;
+      Flip;
+      Style;
+      Bot (Some Color.White);
+      Bot (Some Color.Black);
+      Bot None;
+      Save default_save_file;
+      Save "my game.chess";
+      Load "my game.chess";
+      New;
+      Fen;
+      Help;
+      Quit;
+    ]
+
+let test_command_parse () =
+  (* Commands with no arguments. *)
+  check_command "undo" "undo" ~expected:"Ok undo";
+  check_command "flip" "flip" ~expected:"Ok flip";
+  check_command "style" "style" ~expected:"Ok style";
+  check_command "new" "new" ~expected:"Ok new";
+  check_command "fen" "fen" ~expected:"Ok fen";
+  check_command "help" "help" ~expected:"Ok help";
+  check_command "quit" "quit" ~expected:"Ok quit";
+  check_command "a name in upper case" "UNDO" ~expected:"Ok undo";
+  check_command "surrounding whitespace" "  \tflip \n" ~expected:"Ok flip";
+  check_command "? is help" "?" ~expected:"Ok help";
+  check_command "exit is quit" "Exit" ~expected:"Ok quit";
+  (* moves *)
+  check_command "moves alone" "moves" ~expected:"Ok moves";
+  check_command "moves from a square" "moves e2" ~expected:"Ok moves e2";
+  check_command "a square in upper case" "MOVES E2" ~expected:"Ok moves e2";
+  check_command "a tab between name and square" "moves\te2"
+    ~expected:"Ok moves e2";
+  (* bot *)
+  check_command "bot white" "bot white" ~expected:"Ok bot white";
+  check_command "bot black, mixed case" "Bot Black" ~expected:"Ok bot black";
+  check_command "bot off" "bot off" ~expected:"Ok bot off";
+  (* save and load *)
+  check_command "save with no file uses the default" "save"
+    ~expected:("Ok save " ^ Command.default_save_file);
+  check_command "save to a file whose name has spaces and capitals"
+    "save  Games/My Game.chess " ~expected:"Ok save Games/My Game.chess";
+  check_command "load a file" "load old.chess" ~expected:"Ok load old.chess";
+  (* Anything else is a move, kept as typed for Notation to check. *)
+  check_command "a move" "e2e4" ~expected:"Ok e2e4";
+  check_command "a move keeps its case" " Nf3 " ~expected:"Ok Nf3";
+  check_command "a line that is no command is a move" "hello there"
+    ~expected:"Ok hello there";
+  check_command "a command name inside a word is not the command" "undone"
+    ~expected:"Ok undone"
+
+let test_command_errors () =
+  let error line =
+    match Command.parse line with
+    | Ok c -> "parsed as " ^ Command.to_string c
+    | Error message -> message
+  in
+  let check_error name line ~mentions =
+    check name (List.for_all (fun sub -> contains ~sub (error line)) mentions)
+  in
+  check_error "a blank line asks for a move" "" ~mentions:[ "e2e4"; "help" ];
+  check_error "a line of spaces asks for a move" "   \t"
+    ~mentions:[ "e2e4"; "help" ];
+  check_error "undo takes nothing" "undo 2" ~mentions:[ "undo" ];
+  check_error "quit takes nothing" "quit now" ~mentions:[ "quit" ];
+  check_error "moves takes a real square" "moves e9"
+    ~mentions:[ "moves"; "square" ];
+  check_error "moves takes one square" "moves e2 e4" ~mentions:[ "moves" ];
+  check_error "bot needs a side" "bot" ~mentions:[ "white"; "black"; "off" ];
+  check_error "bot needs a real side" "bot green"
+    ~mentions:[ "white"; "black"; "off" ];
+  check_error "load needs a file" "load" ~mentions:[ "load"; "file" ]
+
+let test_command_help () =
+  let first_word c =
+    match String.split_on_char ' ' (Command.to_string c) with
+    | word :: _ -> word
+    | [] -> ""
+  in
+  List.iter
+    (fun c ->
+      match c with
+      | Command.Move _ -> ()
+      | _ ->
+          let name = first_word c in
+          check ("help lists " ^ name)
+            (contains ~sub:("  " ^ name) Command.help))
+    every_command;
+  check "help explains how to type a move" (contains ~sub:"e2e4" Command.help);
+  check "help lists the aliases" (contains ~sub:"exit" Command.help);
+  check "help ends with a newline"
+    (String.ends_with ~suffix:"\n" Command.help);
+  (* to_string is what parse reads back. *)
+  List.iter
+    (fun c ->
+      let text = Command.to_string c in
+      check ("parse reads back " ^ text) (Command.parse text = Ok c))
+    every_command
+
+(* ------------------------------------------------------------------ *)
+(* Session                                                             *)
+(* ------------------------------------------------------------------ *)
+
+(* A session on [game], or a new game, drawn plainly, with a seeded random
+   state so the computer's moves are the same on every run. *)
+let new_session ?bot ?(seed = 0) ?(game = Game.create ()) () =
+  let s, _ =
+    Session.create ~style:Render.Plain ?bot
+      ~rng:(Random.State.make [| seed |])
+      game
+  in
+  s
+
+(* [run s lines] types each line in turn. It is the final session, with every
+   message and action replied along the way. *)
+let run s lines =
+  List.fold_left
+    (fun (s, messages, actions) line ->
+      let s, (reply : Session.reply) = Session.handle s line in
+      (s, messages @ reply.messages, actions @ reply.actions))
+    (s, [], []) lines
+
+(* The moves of the session's game, as "e2e4 e7e5". *)
+let played s =
+  String.concat " " (List.map Move.to_string (Game.moves (Session.game s)))
+
+let said ~sub messages = List.exists (contains ~sub) messages
+let fools_mate = [ "f2f3"; "e7e5"; "g2g4"; "d8h4" ]
+
+let test_session_moves () =
+  let s, messages, _ = run (new_session ()) [ "e2e4"; "e7e5" ] in
+  check_string "moves are played in turn" ~expected:"e2e4 e7e5"
+    ~actual:(played s);
+  check "a move by the human gets no message" (messages = []);
+  let s, messages, _ = run s [ "e2e5" ] in
+  check_string "an illegal move changes nothing" ~expected:"e2e4 e7e5"
+    ~actual:(played s);
+  check "an illegal move is explained" (said ~sub:"not a legal move" messages);
+  let s, messages, _ = run s [ "undo 2" ] in
+  check_string "a malformed command changes nothing" ~expected:"e2e4 e7e5"
+    ~actual:(played s);
+  check "a malformed command is explained"
+    (said ~sub:"does not take anything" messages);
+  (* After checkmate, a move is refused because the game is over, not
+     because it is illegal. *)
+  let s, _, _ = run (new_session ()) fools_mate in
+  check "fool's mate is checkmate"
+    (Engine.status (Session.game s) = Status.Checkmate Color.White);
+  let s, messages, _ = run s [ "a2a3" ] in
+  check "no move after checkmate" (Game.ply (Session.game s) = 4);
+  check "the game is over, and the player is told so"
+    (said ~sub:"The game is over" messages)
+
+let test_session_undo () =
+  let s, _, _ = run (new_session ()) [ "e2e4"; "e7e5"; "undo" ] in
+  check_string "undo takes back one move" ~expected:"e2e4" ~actual:(played s);
+  let s, messages, _ = run (new_session ()) [ "undo" ] in
+  check "nothing to undo at the start"
+    (said ~sub:"no move to take back" messages);
+  check_string "and the game is unchanged" ~expected:"" ~actual:(played s);
+  let s, _, _ = run (new_session ()) (fools_mate @ [ "undo" ]) in
+  check "undo works after checkmate" (Game.ply (Session.game s) = 3);
+  (* With the computer playing, undo takes back its reply as well. *)
+  let s, _, _ = run (new_session ~bot:Color.Black ()) [ "e2e4"; "d2d4" ] in
+  check_int "two moves each" ~expected:4 ~actual:(Game.ply (Session.game s));
+  let s, _, _ = run s [ "undo" ] in
+  check_int "undo takes back the human's move and the computer's"
+    ~expected:2 ~actual:(Game.ply (Session.game s));
+  check "and it is the human's turn" (Game.turn (Session.game s) = Color.White);
+  (* The computer moved first, so the human has nothing to take back. *)
+  let s, messages, _ = run (new_session ~bot:Color.White ()) [ "undo" ] in
+  check "nothing to undo when only the computer has moved"
+    (said ~sub:"no move to take back" messages);
+  check_int "and its move stays" ~expected:1 ~actual:(Game.ply (Session.game s))
+
+let test_session_bot () =
+  let s = new_session ~bot:Color.White () in
+  check_int "a computer playing White moves at once" ~expected:1
+    ~actual:(Game.ply (Session.game s));
+  check "and the human sees the board from Black's side"
+    (Session.perspective s = Color.Black);
+  let s, messages, _ = run (new_session ~bot:Color.Black ()) [ "e2e4" ] in
+  check_int "the computer replies to a move" ~expected:2
+    ~actual:(Game.ply (Session.game s));
+  check "and says what it played" (said ~sub:"Black plays " messages);
+  let moves_with seed =
+    let s, _, _ =
+      run (new_session ~bot:Color.Black ~seed ()) [ "e2e4"; "d2d4"; "g1f3" ]
+    in
+    played s
+  in
+  check_string "a seeded computer plays the same moves every time"
+    ~expected:(moves_with 7) ~actual:(moves_with 7);
+  (* Different seeds must be able to give different games, or the seed
+     does nothing. Deterministic: the same ten seeds every run. *)
+  let games = List.sort_uniq compare (List.init 10 moves_with) in
+  check "different seeds can give different games" (List.length games > 1);
+  (* A session is a value: using it twice gives the same result, even
+     though the computer draws from a random state each time. *)
+  let s = new_session ~bot:Color.Black ~seed:3 () in
+  let first, _ = Session.handle s "e2e4" in
+  let second, _ = Session.handle s "e2e4" in
+  check_string "the same session and command give the same game twice"
+    ~expected:(played first) ~actual:(played second);
+  let rng = Random.State.make [| 5 |] in
+  let expected_draw = Random.State.bits (Random.State.copy rng) in
+  let s, _ = Session.create ~bot:Color.White ~rng (Game.create ()) in
+  ignore (Session.handle s "e7e5");
+  check_int "the caller's random state is never advanced"
+    ~expected:expected_draw ~actual:(Random.State.bits rng);
+  (* Turning the computer on when it is its turn makes it move. *)
+  let s, messages, _ = run (new_session ()) [ "bot white" ] in
+  check_int "bot white at the start moves at once" ~expected:1
+    ~actual:(Game.ply (Session.game s));
+  check "and says who plays what" (said ~sub:"you play Black" messages);
+  let s, _, _ = run s [ "bot off"; "e7e5" ] in
+  check_int "after bot off, nobody replies" ~expected:2
+    ~actual:(Game.ply (Session.game s));
+  check "the computer is off" (Session.bot s = None);
+  (* The computer stops when the game ends. *)
+  let s, _, _ = run (new_session ()) [ "f2f3"; "e7e5"; "g2g4" ] in
+  let s, _, _ = run s [ "bot white"; "d8h4" ] in
+  check "the computer does not move after it is mated"
+    (Game.ply (Session.game s) = 4
+    && Engine.status (Session.game s) = Status.Checkmate Color.White)
+
+let test_session_moves_list () =
+  let s, messages, _ = run (new_session ()) [ "moves g1" ] in
+  check "moves g1 lists the knight's moves"
+    (said ~sub:"White knight on g1 can move to f3 h3." messages);
+  check "and selects g1" (Session.selected s = Some (sq "g1"));
+  let kept, _, _ = run s [ "flip" ] in
+  check "flip keeps the selection" (Session.selected kept = Some (sq "g1"));
+  let cleared, _, _ = run s [ "fen" ] in
+  check "any other command clears it" (Session.selected cleared = None);
+  let s, messages, _ = run (new_session ()) [ "moves e7" ] in
+  check "the other side's piece is not selected" (Session.selected s = None);
+  check "and the player is told whose turn it is"
+    (said ~sub:"it is White's turn" messages);
+  let s, messages, _ = run (new_session ()) [ "moves e4" ] in
+  check "an empty square is not selected" (Session.selected s = None);
+  check "and is reported" (said ~sub:"There is no piece on e4." messages);
+  let _, messages, _ = run (new_session ()) [ "moves d1" ] in
+  check "a piece with no moves says so"
+    (said ~sub:"White queen on d1 has no legal moves." messages);
+  let _, messages, _ = run (new_session ()) [ "moves" ] in
+  check "moves lists every piece that can move, a line each"
+    (said ~sub:"Legal moves for White:
+  b1: a3 c3
+  g1: f3 h3
+  a2: a3 a4"
+       messages);
+  let _, messages, _ = run (new_session ()) (fools_mate @ [ "moves" ]) in
+  check "no moves to list once the game is over"
+    (said ~sub:"The game is over" messages)
+
+let test_session_settings () =
+  let s = new_session () in
+  check "the board starts from White's side"
+    (Session.perspective s = Color.White);
+  let s, _, _ = run s [ "flip" ] in
+  check "flip turns it" (Session.perspective s = Color.Black);
+  check "a new session is fancy by default"
+    (Session.style (fst (Session.create (Game.create ()))) = Render.Fancy);
+  let s, _, _ = run s [ "style" ] in
+  check "style switches plain to fancy" (Session.style s = Render.Fancy);
+  let s, _, _ = run s [ "style" ] in
+  check "and back" (Session.style s = Render.Plain);
+  (* new keeps the settings. *)
+  let s, _, _ =
+    run (new_session ~bot:Color.Black ()) [ "flip"; "e2e4"; "new" ]
+  in
+  check_int "new starts again" ~expected:0 ~actual:(Game.ply (Session.game s));
+  check "and keeps the computer" (Session.bot s = Some Color.Black);
+  check "and the perspective" (Session.perspective s = Color.Black)
+
+let test_session_actions () =
+  let s, _, _ = run (new_session ()) [ "e2e4" ] in
+  let after, _, actions = run s [ "save my game.chess" ] in
+  check "save asks for the game to be written"
+    (actions = [ Session.Save ("my game.chess", Session.game s) ]);
+  check "and changes nothing" (Session.game after == Session.game s);
+  let _, _, actions = run s [ "load old.chess" ] in
+  check "load asks for a file to be read"
+    (actions = [ Session.Load "old.chess" ]);
+  let _, _, actions = run s [ "quit" ] in
+  check "quit asks to stop" (actions = [ Session.Quit ]);
+  let _, messages, _ = run (new_session ()) [ "fen" ] in
+  check "fen shows the position" (messages = [ Fen.initial ]);
+  (match run (new_session ()) [ "help" ] with
+  | _, [ help ], _ ->
+      check "help lists the commands"
+        (contains ~sub:"moves [square]" help && contains ~sub:"quit" help);
+      check "help has no trailing newline, as no message does"
+        (not (String.ends_with ~suffix:"\n" help))
+  | _, messages, _ ->
+      fail "help is one message"
+        (Printf.sprintf "got %d messages" (List.length messages)));
+  (* Finishing a load: the game is replaced and the computer may move. *)
+  let loaded =
+    Game.apply_unchecked (Game.create ()) (Move.make (sq "e2") (sq "e4"))
+  in
+  let s, _ = Session.load (new_session ~bot:Color.Black ()) loaded in
+  check_int "after a load the computer moves if it is its turn" ~expected:2
+    ~actual:(Game.ply (Session.game s))
+
+(* ------------------------------------------------------------------ *)
+(* View                                                                *)
+(* ------------------------------------------------------------------ *)
+
+let has s highlight square = List.mem (sq square, highlight) (View.highlights s)
+
+let test_view () =
+  let start = new_session () in
+  check "nothing is highlighted at the start" (View.highlights start = []);
+  check_string "the status line at the start" ~expected:"Move 1. White to move."
+    ~actual:(View.status_line start);
+  check_string "a plain screen is the board and the status line"
+    ~expected:(Board.to_ascii Board.initial ^ "Move 1. White to move.
+")
+    ~actual:(View.render start);
+  let s, _, _ = run start [ "e2e4" ] in
+  check "the last move is highlighted"
+    (has s Render.Last_move "e2" && has s Render.Last_move "e4");
+  check_string "and named on the status line"
+    ~expected:"Move 1. Black to move. Last move: e2e4."
+    ~actual:(View.status_line s);
+  let s, _, _ = run start [ "moves g1" ] in
+  check "the selected square and its targets are highlighted"
+    (has s Render.Selected "g1" && has s Render.Target "f3"
+    && has s Render.Target "h3");
+  let mated, _, _ = run start fools_mate in
+  check "a mated king is highlighted" (has mated Render.Check "e1");
+  check_string "checkmate names the winner" ~expected:"Checkmate: Black wins."
+    ~actual:(View.status_line mated);
+  let checked = new_session ~game:(Game.of_position check_position) () in
+  check "a king in check is highlighted" (has checked Render.Check "e1");
+  check_string "check is on the status line"
+    ~expected:"Move 1. White to move, in check."
+    ~actual:(View.status_line checked);
+  let stalemate =
+    new_session
+      ~game:
+        (Game.of_position
+           (position_of_fen "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"))
+      ()
+  in
+  check_string "a draw gives its reason" ~expected:"Draw by stalemate."
+    ~actual:(View.status_line stalemate);
+  (* The computer's first move depends on the seed, so the expected line is
+     built from the move it actually played. *)
+  let computer_white = new_session ~bot:Color.White () in
+  check_string "the computer's side is on the status line"
+    ~expected:
+      ("Move 1. Black to move. Last move: " ^ played computer_white
+     ^ ". (The computer plays White.)")
+    ~actual:(View.status_line computer_white)
+
+(* ------------------------------------------------------------------ *)
 (* Runner                                                              *)
 (* ------------------------------------------------------------------ *)
 
@@ -274,6 +785,18 @@ let () =
       ("render: plain", test_render_plain);
       ("render: fancy", test_render_fancy);
       ("render: highlights", test_render_highlights);
+      ("notation: long algebraic", test_notation_long_algebraic);
+      ("notation: error messages", test_notation_errors);
+      ("command: parsing", test_command_parse);
+      ("command: errors", test_command_errors);
+      ("command: help and printing", test_command_help);
+      ("session: moves", test_session_moves);
+      ("session: undo", test_session_undo);
+      ("session: the computer", test_session_bot);
+      ("session: listing moves", test_session_moves_list);
+      ("session: settings", test_session_settings);
+      ("session: actions", test_session_actions);
+      ("view", test_view);
     ];
   Printf.printf "\n%d interface checks, %d failures\n" !checks !failures;
   if !failures > 0 then exit 1

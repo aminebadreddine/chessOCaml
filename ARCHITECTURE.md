@@ -13,6 +13,10 @@ not a style problem, and untangling one late costs a day.
 ```
                       bin/main.ml            terminal: args, printing, exit code
                            |
+                     View, Session           a game at the prompt, as values
+                           |
+                        Command              what a line of input asks for
+                           |
     +----------+-----------+-----------+-----------+
     |          |                       |           |
   Engine    Notation                  Bot       Persist     checked entry points
@@ -68,6 +72,9 @@ four-week project that is the right trade.
 | `Rules` | legality, check, mate, draws | rendering, input |
 | `Engine` | all of the above | terminal, files |
 | `Render`, `Notation`, `Persist`, `Bot` | the engine's public interface | each other |
+| `Command` | the words a player types: command names, squares, colors | the board, the position, which moves are legal |
+| `Session` | a game being played: the game, the view settings, the computer's side | the terminal, files, what the screen looks like |
+| `View` | how a session is drawn: highlights, the status line | input, files |
 
 Two consequences worth stating outright:
 
@@ -92,7 +99,9 @@ Two consequences worth stating outright:
   what everyone else reads. Write the OCamldoc comment before the code.
 - **Nothing in `lib` prints or exits.** Library code returns values or
   `result`. Only `bin/main.ml` does I/O, with the single exception of
-  `Persist`, which reads and writes save files. Same split as A1.
+  `Persist`, which reads and writes save files. Same split as A1. `Session`
+  keeps to this by returning what it cannot do itself (save, load, quit) as
+  actions in its reply, which `bin/main.ml` carries out.
 - **If you change an `.mli` someone else uses, say so in the group chat
   immediately.** That is the team contract, and it is the only coordination
   cost this design has.

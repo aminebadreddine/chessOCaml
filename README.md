@@ -7,33 +7,45 @@ Amine Badreddine (ab3234), Yedidia Alebachew (ya287), Shehroze Kiani (szk7), Xav
 ```
 dune build        # must stay clean on main
 dune test         # runs the suite
-dune exec chessOCaml   # prints the starting position
-```
-
-`dune exec chessOCaml` currently prints:
-
-```
-8 r n b q k b n r
-7 p p p p p p p p
-6 . . . . . . . .
-5 . . . . . . . .
-4 . . . . . . . .
-3 . . . . . . . .
-2 P P P P P P P P
-1 R N B Q K B N R
-  a b c d e f g h
-rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+dune exec chessOCaml   # play chess in the terminal
 ```
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) before writing code. The short version:
 dependencies point downward only, everything is immutable, every module has an
 `.mli`, and code outside `lib` calls `Engine` rather than `Position`.
 
+## How to play
+
+`dune exec chessOCaml` starts a game at the starting position and shows the
+board after every move. Type a move as its two squares, such as `e2e4`, with
+a letter for a promotion, such as `e7e8q`. Castling is the king's move
+(`e1g1`).
+
+| Command | Does |
+|---|---|
+| `moves`, `moves e2` | list the legal moves, or one piece's moves, highlighted on the board |
+| `undo` | take back the last move (and the computer's reply) |
+| `flip`, `style` | turn the board around; switch between plain and fancy drawing |
+| `bot white`, `bot black`, `bot off` | let the computer play a side, or stop it |
+| `save [file]`, `load file` | save the game (to `game.chess` by default), or load one |
+| `new`, `fen`, `help`, `quit` | new game; show the position in FEN; list the commands; leave |
+
+Options go after `--`, as in `dune exec chessOCaml -- --bot black`:
+
+| Option | Does |
+|---|---|
+| `--plain` | draw without color or Unicode, for terminals that lack them |
+| `--black` | show the board from Black's side |
+| `--bot white\|black` | let the computer play that side |
+| `--seed N` | make the computer play the same moves on every run |
+| `--load FILE` | start from a saved game |
+
 ## What works now
 
 The foundation is complete and tested: squares, pieces, moves, castling
 rights, the board, positions, game history with undo and repetition counting,
-and FEN both ways. `dune test` reports 232 checks, all green.
+and FEN both ways. `dune test` runs 232 foundation checks, 201 interface
+checks, and an end-to-end test that plays the program, all green.
 
 Every chess rule that is a property of a *single move* is implemented —
 ordinary moves and captures, en passant, promotion, castling including the
@@ -43,9 +55,9 @@ plays any of them correctly.
 
 Move generation, legality and the bot are in place too, so a full legal game
 can be played through `Engine`: illegal moves are rejected, and check,
-checkmate, stalemate and the draw rules are detected. What is missing is
-castling and en passant generation in `Movegen`, and the terminal game loop
-that lets a player type moves.
+checkmate, stalemate and the draw rules are detected, and the game can be
+played in the terminal, against a person or the computer. What is missing is
+castling and en passant generation in `Movegen`.
 
 ## What is left, and whose it is
 
@@ -54,7 +66,7 @@ that lets a player type moves.
 | Yedidia | `Board`, `Position`, `Game`, `Fen` | **done** |
 | Xavier | `Movegen` | done except implementation for castling and en passant |
 | Shehroze | `Rules` | **done** |
-| Amine | `Notation`, `Render`, `Persist`, game loop | `Render.ascii` works; Fancy rendering in PR #2; `Notation`, `Persist` and the game loop not started |
+| Amine | `Notation`, `Render`, `Persist`, game loop | **done**: `Render`, the game loop (`Command`, `Session`, `View`, `bin/main.ml`), and `Notation` for long algebraic notation. `Persist` is in PR #9. Standard algebraic notation (`Nf3`) and `Render.svg` not started |
 | Jah | `Bot`, tests | **done**: three strategies, with tests |
 
 The drafted interfaces exist so that everything compiles and nobody is blocked.

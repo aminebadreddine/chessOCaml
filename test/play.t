@@ -1,0 +1,145 @@
+Play chess at the terminal: the program as a player meets it. Every run uses
+--plain, so the output has no color codes, and the computer is seeded, so it
+plays the same moves every time.
+
+Input is piped, so the player's lines do not appear, and each reply follows
+the "> " prompt it answers. The prompt is removed with sed, because in this
+file a line starting with "> " would be read as more input to the command.
+
+A short game, with an illegal move.
+
+  $ chessOCaml --plain <<EOF | sed 's/^> //'
+  > e2e4
+  > e7e5
+  > e2e5
+  > quit
+  > EOF
+  Type a move such as e2e4, or help for the commands.
+  
+  8 r n b q k b n r 
+  7 p p p p p p p p 
+  6 . . . . . . . . 
+  5 . . . . . . . . 
+  4 . . . . . . . . 
+  3 . . . . . . . . 
+  2 P P P P P P P P 
+  1 R N B Q K B N R 
+    a b c d e f g h
+  Move 1. White to move.
+  
+  8 r n b q k b n r 
+  7 p p p p p p p p 
+  6 . . . . . . . . 
+  5 . . . . . . . . 
+  4 . . . . P . . . 
+  3 . . . . . . . . 
+  2 P P P P . P P P 
+  1 R N B Q K B N R 
+    a b c d e f g h
+  Move 1. Black to move. Last move: e2e4.
+  
+  8 r n b q k b n r 
+  7 p p p p . p p p 
+  6 . . . . . . . . 
+  5 . . . . p . . . 
+  4 . . . . P . . . 
+  3 . . . . . . . . 
+  2 P P P P . P P P 
+  1 R N B Q K B N R 
+    a b c d e f g h
+  Move 2. White to move. Last move: e7e5.
+  "e2e5" is not a legal move here.
+  
+  8 r n b q k b n r 
+  7 p p p p . p p p 
+  6 . . . . . . . . 
+  5 . . . . p . . . 
+  4 . . . . P . . . 
+  3 . . . . . . . . 
+  2 P P P P . P P P 
+  1 R N B Q K B N R 
+    a b c d e f g h
+  Move 2. White to move. Last move: e7e5.
+
+Fool's mate. Once the game is over, a move is refused for that reason.
+
+  $ chessOCaml --plain <<EOF | sed 's/^> //' | grep -E "Move|mate|over"
+  > f2f3
+  > e7e5
+  > g2g4
+  > d8h4
+  > a2a3
+  > EOF
+  Move 1. White to move.
+  Move 1. Black to move. Last move: f2f3.
+  Move 2. White to move. Last move: e7e5.
+  Move 2. Black to move. Last move: g2g4.
+  Checkmate: Black wins.
+  The game is over. Type undo to take back a move, or new to start again.
+  Checkmate: Black wins.
+
+The computer replies to each move. Which move it picks belongs to Bot (and
+to the order Movegen generates moves in), not to the game loop, so its moves
+are replaced with <move>: this checks that it replies, not what it plays.
+
+  $ chessOCaml --plain --bot black --seed 0 <<EOF | sed 's/^> //' | grep -E "plays|Move" | sed -E 's/[a-h][1-8][a-h][1-8][qrbn]?/<move>/g'
+  > e2e4
+  > d2d4
+  > EOF
+  Move 1. White to move. (The computer plays Black.)
+  Black plays <move>.
+  Move 2. White to move. Last move: <move>. (The computer plays Black.)
+  Black plays <move>.
+  Move 3. White to move. Last move: <move>. (The computer plays Black.)
+
+When the computer plays White it moves first, and the board is drawn from
+Black's side: ranks from 1 at the top to 8 at the bottom, files from h to a.
+
+  $ chessOCaml --plain --bot white --seed 0 </dev/null > game.txt
+  $ grep plays game.txt | sed -E 's/[a-h][1-8][a-h][1-8][qrbn]?/<move>/g'
+  White plays <move>.
+  Move 1. Black to move. Last move: <move>. (The computer plays White.)
+  $ grep -E "^[1-8] " game.txt | cut -c1 | tr -d '\n'; echo
+  12345678
+  $ grep -c "h g f e d c b a" game.txt
+  1
+
+Help lists the commands.
+
+  $ echo help | chessOCaml --plain | sed 's/^> //' | grep -A 11 "one of these commands"
+  Type a move as its two squares, such as e2e4, or one of these commands:
+    moves [square]       list the legal moves, or only those from a square
+    undo                 take back the last move
+    flip                 turn the board around
+    style                switch between plain and fancy drawing
+    bot white|black|off  let the computer play a side, or stop it
+    save [file]          save the game (to game.chess if no file)
+    load file            load a saved game
+    new                  start a new game
+    fen                  show the position in FEN
+    help                 show this list (or ?)
+    quit                 leave the game (or exit)
+
+A bad option is refused with status 2.
+
+  $ chessOCaml --colour
+  chessOCaml: unknown option '--colour'.
+  Usage: chessOCaml [options]
+  Play chess in the terminal.
+  
+    --plain     Draw the board without color or Unicode
+    --black     Show the board from Black's side
+    --bot {white|black}
+                Let the computer play this side
+    --seed N    Make the computer's moves the same on every run
+    --load FILE Start from a saved game
+    -help       Display this list of options
+    --help      Display this list of options
+  [2]
+
+  $ chessOCaml --bot purple 2>/dev/null
+  [2]
+
+The end of input quits like "quit", with status 0.
+
+  $ chessOCaml --plain </dev/null >/dev/null
