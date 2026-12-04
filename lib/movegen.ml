@@ -22,6 +22,133 @@ let knight_move_helper (_pos : Position.t) (_sq : Square.t) : Square.t list =
     result
   )
 
+
+let king_castling_helper  (_pos : Position.t) (_sq : Square.t) : Square.t list = 
+
+  let castle = Position.castling _pos in 
+  let piece_op = Position.piece_at _pos _sq in 
+  match piece_op with 
+  | None -> []
+  |Some piece -> match piece.color with 
+    | Color.Black ->(
+    if piece.kind <> Piece.King then []
+    else
+      match Square.make ~file:4 ~rank:7 with
+      | None -> []
+      | Some king_start ->
+          if _sq <> king_start then []
+          else
+            let canKing =
+              Castling.mem castle Color.Black Castling.Kingside
+            in
+            let canQueen =
+              Castling.mem castle Color.Black Castling.Queenside
+            in
+
+            let empty file =
+              match Square.make ~file ~rank:7 with
+              | None -> false
+              | Some sq -> Position.piece_at _pos sq = None
+            in
+
+            let has_black_rook file =
+              match Square.make ~file ~rank:7 with
+              | None -> false
+              | Some sq ->
+                  match Position.piece_at _pos sq with
+                  | Some rook ->
+                      rook.color = Color.Black && rook.kind = Piece.Rook
+                  | None -> false
+            in
+
+            let king_side =
+              canKing && has_black_rook 7 && empty 5 && empty 6
+            in
+
+            let queen_side =
+              canQueen && has_black_rook 0
+              && empty 1 && empty 2 && empty 3
+            in
+
+            let king_destination =
+              if king_side then
+                match Square.make ~file:6 ~rank:7 with
+                | Some sq -> [sq]
+                | None -> []
+              else []
+            in
+
+            let queen_destination =
+              if queen_side then
+                match Square.make ~file:2 ~rank:7 with
+                | Some sq -> [sq]
+                | None -> []
+              else []
+            in
+
+            king_destination @ queen_destination )
+    | Color.White -> if piece.kind <> Piece.King then []
+    else
+      match Square.make ~file:4 ~rank:0 with
+      | None -> []
+      | Some king_start ->
+          if _sq <> king_start then []
+          else
+            let canKing =
+              Castling.mem castle Color.White Castling.Kingside
+            in
+            let canQueen =
+              Castling.mem castle Color.White Castling.Queenside
+            in
+
+            let empty file =
+              match Square.make ~file ~rank:0 with
+              | None -> false
+              | Some sq -> Position.piece_at _pos sq = None
+            in
+
+            let has_white_rook file =
+              match Square.make ~file ~rank:0 with
+              | None -> false
+              | Some sq ->
+                  match Position.piece_at _pos sq with
+                  | Some rook ->
+                      rook.color = Color.White && rook.kind = Piece.Rook
+                  | None -> false
+            in
+
+            let king_side =
+              canKing && has_white_rook 7 && empty 5 && empty 6
+            in
+
+            let queen_side =
+              canQueen && has_white_rook 0
+              && empty 1 && empty 2 && empty 3
+            in
+
+            let king_destination =
+              if king_side then
+                match Square.make ~file:6 ~rank:0 with
+                | Some sq -> [sq]
+                | None -> []
+              else []
+            in
+
+            let queen_destination =
+              if queen_side then
+                match Square.make ~file:2 ~rank:0 with
+                | Some sq -> [sq]
+                | None -> []
+              else []
+            in
+
+            king_destination @ queen_destination
+
+
+
+
+
+
 (** Creates a square.t list representing all psuedo-reachable squares from this king*)
 let king_move_helper (_pos : Position.t) (_sq : Square.t) : Square.t list = 
   (
@@ -32,8 +159,72 @@ let king_move_helper (_pos : Position.t) (_sq : Square.t) : Square.t list =
     let sq_list =      Square.make ~file:(file -1) ~rank:(rank -1 ) :: Square.make ~file:(file -1) ~rank:(rank +1 ) :: Square.make ~file:(file +1) ~rank:(rank -1 ) :: Square.make ~file:(file + 1) ~rank:(rank +1  ) :: Square.make ~file:(file) ~rank:(rank +1 ) :: Square.make ~file:(file) ~rank:(rank -1 ) :: Square.make ~file:(file -1) ~rank:(rank) :: Square.make ~file:(file +1) ~rank:(rank) :: sq_list in 
     let result = List.filter (fun a -> match a with | None -> false | Some _ -> true) sq_list in 
     let result = List.map (fun a -> match a with | Some square -> square | _ -> assert false) result in 
-    result
+    result @ king_castling_helper _pos _sq
 )
+
+let en_passant_helper (_pos : Position.t) (_sq : Square.t) : Square.t list =
+  let rank = Square.rank _sq in
+  let piece = Position.piece_at _pos _sq in
+
+  match piece with
+  | None -> assert false
+  | Some pawn ->
+      let color = pawn.color in
+
+      match color with
+      | Color.Black ->
+          (if rank <> 3 then []
+          else
+            match Position.en_passant _pos with
+            | None -> []
+            | Some target ->
+                let left = Square.shift _sq ~df:(-1) ~dr:(-1) in
+                let right = Square.shift _sq ~df:1 ~dr:(-1) in
+
+                let check_adjacent diagonal df =
+                  match diagonal with
+                  | Some sq when sq = target ->
+                      let adjacent = Square.shift _sq ~df ~dr:0 in
+                      (match adjacent with
+                      | None -> []
+                      | Some adj_sq ->
+                          match Position.piece_at _pos adj_sq with
+                          | Some p
+                            when p.color = Color.White
+                                 && p.kind = Piece.Pawn ->
+                              [target]
+                          | _ -> [])
+                  | _ -> []
+                in
+
+                check_adjacent left (-1) @ check_adjacent right 1)
+
+      | Color.White ->
+          if rank <> 4 then []
+          else
+            match Position.en_passant _pos with
+            | None -> []
+            | Some target ->
+                let left = Square.shift _sq ~df:(-1) ~dr:1 in
+                let right = Square.shift _sq ~df:1 ~dr:1 in
+
+                let check_adjacent diagonal df =
+                  match diagonal with
+                  | Some sq when sq = target ->
+                      let adjacent = Square.shift _sq ~df ~dr:0 in
+                      (match adjacent with
+                      | None -> []
+                      | Some adj_sq ->
+                          match Position.piece_at _pos adj_sq with
+                          | Some p
+                            when p.color = Color.Black
+                                 && p.kind = Piece.Pawn ->
+                              [target]
+                          | _ -> [])
+                  | _ -> []
+                in
+
+                check_adjacent left (-1) @ check_adjacent right 1
 
 (**Creates a square.t list representing all psuedo-reachable squares from this pawn*)
 let pawn_move_helper (_pos : Position.t) (_sq : Square.t) : Square.t list =
@@ -127,7 +318,7 @@ let pawn_move_helper (_pos : Position.t) (_sq : Square.t) : Square.t list =
 
           forward @ double_forward @
           diagonal_capture (file - 1) @
-          diagonal_capture (file + 1)
+          diagonal_capture (file + 1) @ en_passant_helper _pos _sq
 
 
       )

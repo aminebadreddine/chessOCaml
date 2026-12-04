@@ -316,7 +316,7 @@ let test_fen_printing () =
 
 
 (* ------------------------------------------------------------------ *)
-(* Foundation: pseudo-legal move generation                           *)
+(* Foundation: pseudo-legal move generation    (Xavier)                *)
 (* ------------------------------------------------------------------ *)
 
 let test_move_generation () =
@@ -579,7 +579,88 @@ in
     (has_move promotion_moves "a7a8b");
 
   check "a pawn can promote to a knight"
-    (has_move promotion_moves "a7a8n")
+    (has_move promotion_moves "a7a8n");
+
+    (* En passant move generation. *)
+  let en_passant_pos =
+    play_all Position.initial
+      [ "e2e4"; "a7a6"; "e4e5"; "d7d5" ]
+  in
+
+  let en_passant_moves =
+    Movegen.pseudo_legal_from en_passant_pos (sq "e5")
+  in
+
+  check "a pawn can capture en passant"
+    (has_move en_passant_moves "e5d6");
+
+  check "a pawn cannot capture en passant onto the wrong square"
+    (not (has_move en_passant_moves "e5d4"));
+
+    (* Castling move generation. *)
+  let castling_board =
+    List.fold_left
+      (fun b (name, piece) ->
+        Board.set b (sq name) (Some piece))
+      Board.empty
+      [
+        ("e1", Piece.make Color.White Piece.King);
+        ("h1", Piece.make Color.White Piece.Rook);
+        ("a1", Piece.make Color.White Piece.Rook);
+        ("e8", Piece.make Color.Black Piece.King);
+        ("h8", Piece.make Color.Black Piece.Rook);
+        ("a8", Piece.make Color.Black Piece.Rook);
+      ]
+  in
+
+  let castling_pos =
+    Position.make ~board:castling_board ~turn:Color.White
+      ~castling:Castling.all ~en_passant:None
+      ~halfmove_clock:0 ~fullmove_number:1
+  in
+
+  let king_castling_moves =
+    Movegen.pseudo_legal_from castling_pos (sq "e1")
+  in
+
+  check "the king can castle kingside"
+    (has_move king_castling_moves "e1g1");
+
+  check "the king can castle queenside"
+    (has_move king_castling_moves "e1c1");
+
+  (* Castling without the appropriate right. *)
+  let no_castling_rights =
+    Position.make ~board:castling_board ~turn:Color.White
+      ~castling:Castling.none ~en_passant:None
+      ~halfmove_clock:0 ~fullmove_number:1
+  in
+
+  let no_rights_moves =
+    Movegen.pseudo_legal_from no_castling_rights (sq "e1")
+  in
+
+  check "the king cannot castle without castling rights"
+    (not (has_move no_rights_moves "e1g1"));
+
+  (* Castling when the path is blocked. *)
+  let blocked_board =
+    Board.set castling_board (sq "f1")
+      (Some (Piece.make Color.White Piece.Bishop))
+  in
+
+  let blocked_pos =
+    Position.make ~board:blocked_board ~turn:Color.White
+      ~castling:Castling.all ~en_passant:None
+      ~halfmove_clock:0 ~fullmove_number:1
+  in
+
+  let blocked_moves =
+    Movegen.pseudo_legal_from blocked_pos (sq "e1")
+  in
+
+  check "the king cannot castle through an occupied square"
+    (not (has_move blocked_moves "e1g1"))
 
 
 (* ------------------------------------------------------------------ *)
