@@ -1004,6 +1004,10 @@ let test_bot () =
         (is_legal_choice strategy (Game.create ())))
     [ ("random", Bot.Random); ("greedy", Bot.Greedy_capture);
       ("avoid threats", Bot.Avoid_threats) ];
+  check "with no strategy or rng given it still plays a legal move"
+    (match Bot.choose (Game.create ()) with
+    | Some m -> List.exists (Move.equal m) (Engine.legal_moves (Game.create ()))
+    | None -> false);
 
   (* no moves means no choice *)
   let fools =
@@ -1237,6 +1241,171 @@ let test_rules_special () =
     (legal "8/8/8/K2pP3/8/8/8/7k w - d6 0 1" "e5d6");
   check "en passant cant expose your own king"
     (not (legal "8/8/8/K2pP2r/8/8/8/7k w - d6 0 1" "e5d6"))
+
+(* ------------------------------------------------------------------ *)
+(* Coverage gaps found with Bisect (Jah)                               *)
+(* ------------------------------------------------------------------ *)
+
+(* Engine is the front door the interface uses, so its refusals matter as
+   much as its successes. Expected answers come from engine.mli. *)
+let test_engine () =
+  section "engine";
+  let start = Engine.new_game () in
+  check "a new game starts at the start position"
+    (Position.equal (Game.position start) Position.initial);
+  check_int "a new game has 20 legal moves" ~expected:20
+    ~actual:(List.length (Engine.legal_moves start));
+  check_string "a new game is ongoing"
+    ~expected:(Status.to_string Status.Ongoing)
+    ~actual:(Status.to_string (Engine.status start));
+
+  (* play *)
+  (match Engine.play start (mv "e2e4") with
+  | Ok g ->
+      check_string "e2e4 moves the pawn" ~expected:"P"
+        ~actual:(at (Game.position g) "e4")
+  | Error _ -> check "e2e4 is accepted" false);
+  check "e2e5 is refused as illegal"
+    (match Engine.play start (mv "e2e5") with
+    | Error (Engine.Illegal_move m) -> Move.equal m (mv "e2e5")
+    | _ -> false);
+  check "moving Black's piece on White's turn is refused"
+    (match Engine.play start (mv "e7e5") with
+    | Error (Engine.Illegal_move _) -> true
+    | _ -> false);
+  let mated =
+    List.fold_left
+      (fun g t -> Result.get_ok (Engine.play g (mv t)))
+      start
+      [ "f2f3"; "e7e5"; "g2g4"; "d8h4" ]
+  in
+  check "a move after mate reports the game as over"
+    (match Engine.play mated (mv "e2e4") with
+    | Error (Engine.Game_already_over (Status.Checkmate Color.White)) -> true
+    | _ -> false);
+
+  (* undo *)
+  check "undo at the start has nothing to take back"
+    (match Engine.undo start with
+    | Error Engine.Nothing_to_undo -> true
+    | _ -> false);
+  check "undo after a move returns to the start"
+    (match Engine.play start (mv "g1f3") with
+    | Ok g -> (
+        match Engine.undo g with
+        | Ok g' -> Position.equal (Game.position g') Position.initial
+        | Error _ -> false)
+    | Error _ -> false);
+  check "undo works after mate"
+    (match Engine.undo mated with Ok _ -> true | Error _ -> false);
+
+  (* messages: the .mli only promises something fit to show a player, so
+     check they say something and tell the errors apart *)
+  let illegal = Engine.error_to_string (Engine.Illegal_move (mv "e2e5")) in
+  let over =
+    Engine.error_to_string
+      (Engine.Game_already_over (Status.Checkmate Color.White))
+  in
+  let nothing = Engine.error_to_string Engine.Nothing_to_undo in
+  check "every error has a message"
+    (illegal <> "" && over <> "" && nothing <> "");
+  check "the three errors read differently"
+    (illegal <> over && over <> nothing && illegal <> nothing)
+
+let test_game_accessors () =
+  section "game accessors";
+  let g =
+    List.fold_left
+      (fun g t -> Game.apply_unchecked g (mv t))
+      (Game.create ()) [ "e2e4"; "e7e5" ]
+  in
+  check "the board is the current position's board"
+    (Board.equal (Game.board g) (Position.board (Game.position g)));
+  check "after two plies it is White's turn"
+    (Color.equal (Game.turn g) Color.White);
+  check_int "history has one entry per ply" ~expected:2
+    ~actual:(List.length (Game.history g));
+  (match Game.history g with
+  | (before, last) :: _ ->
+      check "history is newest first" (Move.equal last (mv "e7e5"));
+      check_string "and pairs a move with the position before it"
+        ~expected:"p" ~actual:(at before "e7")
+  | [] -> check "history is not empty" false);
+  check "a new game has no history" (Game.history (Game.create ()) = [])
+
+(* the rules tests cover king and knight; king and bishop is the other
+   one-minor-piece case in rules.mli *)
+let test_insufficient_bishop () =
+  section "insufficient material: bishop";
+  let pos =
+    Position.make
+      ~board:
+        (List.fold_left
+           (fun b (s, c, k) -> Board.set b (sq s) (Some (Piece.make c k)))
+           Board.empty
+           [ ("e1", Color.White, Piece.King); ("c8", Color.Black, Piece.Bishop);
+             ("e8", Color.Black, Piece.King) ])
+      ~turn:Color.White ~castling:Castling.none ~en_passant:None
+      ~halfmove_clock:0 ~fullmove_number:1
+  in
+  check "king and bishop vs king is a dead draw"
+    (Rules.is_insufficient_material pos)
+
+(* Bot against bot until the game ends. The fifty-move and repetition rules
+   mean every game must finish, so reaching the ply cap is itself a failure.
+   Checks every move is accepted and that the final status is consistent
+   with the final position. *)
+let test_bot_full_games () =
+  section "bot: full games";
+  let play_out ~white ~black seed =
+    let rng = Random.State.make [| seed |] in
+    let rec go g plies =
+      let status = Engine.status g in
+      if Status.is_over status then Ok (g, status)
+      else if plies = 0 then Error "hit the ply cap"
+      else
+        let strategy =
+          if Color.equal (Game.turn g) Color.White then white else black
+        in
+        match Bot.choose ~strategy ~rng g with
+        | None -> Error "no move offered while the game was still on"
+        | Some m -> (
+            match Engine.play g m with
+            | Ok g' -> go g' (plies - 1)
+            | Error e -> Error (Engine.error_to_string e))
+    in
+    go (Engine.new_game ()) 6000
+  in
+  let consistent g status =
+    let pos = Game.position g in
+    let no_moves = Rules.legal_moves pos = [] in
+    match status with
+    | Status.Checkmate c ->
+        no_moves && Color.equal c (Game.turn g)
+        && Rules.is_in_check pos c
+    | Status.Draw Status.Stalemate ->
+        no_moves && not (Rules.is_in_check pos (Game.turn g))
+    | Status.Draw _ -> not no_moves
+    | Status.Ongoing | Status.Check _ -> false
+  in
+  List.iter
+    (fun (name, white, black) ->
+      List.iter
+        (fun seed ->
+          let label = Printf.sprintf "%s, seed %d" name seed in
+          match play_out ~white ~black seed with
+          | Ok (g, status) ->
+              check (label ^ ": ends in mate or a draw that fits the board")
+                (consistent g status)
+          | Error why ->
+              check_string (label ^ ": plays to the end") ~expected:"finished"
+                ~actual:why)
+        [ 1; 2; 3 ])
+    [ ("random vs random", Bot.Random, Bot.Random);
+      ("greedy vs greedy", Bot.Greedy_capture, Bot.Greedy_capture);
+      ("avoid threats vs avoid threats", Bot.Avoid_threats, Bot.Avoid_threats);
+      ("avoid threats vs random", Bot.Avoid_threats, Bot.Random) ]
+
 (* ------------------------------------------------------------------ *)
 (* Runner                                                              *)
 (* ------------------------------------------------------------------ *)
@@ -1268,6 +1437,10 @@ let foundation_tests =
     ("FEN errors", test_fen_errors);
     ("edge cases", test_edge_cases);
     ("bot", test_bot);
+    ("engine", test_engine);
+    ("game accessors", test_game_accessors);
+    ("insufficient material: bishop", test_insufficient_bishop);
+    ("bot: full games", test_bot_full_games);
   ]
 
 (* Tests written before the code they describe. Their failures are a to-do

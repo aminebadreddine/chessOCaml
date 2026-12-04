@@ -3,3 +3,7 @@ _build/
 *.svg
 .DS_Store
 .merlin
+
+# coverage (dune test --instrument-with bisect_ppx)
+bisect*.coverage
+_coverage/

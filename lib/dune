@@ -1,2 +1,4 @@
 (library
- (name chessOCaml))
+ (name chessOCaml)
+ (instrumentation
+  (backend bisect_ppx)))
