@@ -1157,7 +1157,86 @@ let test_fen_errors () =
     (match Fen.to_position "8/8/8/8/8/8/8/8  w - -  0 1" with
     | Ok _ -> true
     | Error _ -> false)
+(* ------------------------------------------------------------------ *)
+(* Rules: perft and special-move legality (Shehroze)                   *)
+(* ------------------------------------------------------------------ *)
 
+(* builds a position from FEN, a broken FEN is a broken test *)
+let pos_of_fen fen =
+  match Fen.to_position fen with
+  | Ok p -> p
+  | Error e -> failwith ("test bug: bad FEN " ^ fen ^ ": " ^ e)
+
+(* perft = count every legal move sequence [depth] plies deep. one wrong
+   rule anywhere makes the total wrong, so matching the published numbers
+   is strong evidence movegen + rules are right together *)
+let rec perft pos depth =
+  if depth = 0 then 1
+  else
+    List.fold_left
+      (fun total m -> total + perft (Position.apply_unchecked pos m) (depth - 1))
+      0 (Rules.legal_moves pos)
+
+let check_perft name fen expected =
+  let pos = pos_of_fen fen in
+  List.iteri
+    (fun i n ->
+      check_int
+        (Printf.sprintf "perft %s depth %d" name (i + 1))
+        ~expected:n ~actual:(perft pos (i + 1)))
+    expected
+
+(* the start position has no castling or en passant in 3 plies, so this
+   one works without those features *)
+let test_perft_start () =
+  section "perft: start position";
+  check_perft "start" "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    [ 20; 400; 8902 ]
+
+(* these four need castling and en passant generation in Movegen. numbers
+   are the published ones (chessprogramming.org perft results), not ours *)
+let test_perft_special () =
+  section "perft: tricky positions";
+  check_perft "kiwipete"
+    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
+    [ 48; 2039; 97862 ];
+  check_perft "en passant" "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1"
+    [ 14; 191; 2812 ];
+  check_perft "promotions"
+    "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1"
+    [ 6; 264; 9467 ];
+  check_perft "position 5"
+    "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8"
+    [ 44; 1486; 62379 ]
+
+(* castling has extra rules on top of "dont end in check": you cant castle
+   out of check or through an attacked square. the square the rook passes
+   (b1 when castling long) is allowed to be attacked. positions worked out
+   by hand *)
+let test_rules_special () =
+  section "rules: castling and en passant legality";
+  let legal fen m = Rules.is_legal (pos_of_fen fen) (mv m) in
+  let open_board = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1" in
+  check "castle short with a clear path" (legal open_board "e1g1");
+  check "castle long with a clear path" (legal open_board "e1c1");
+  let in_check = "4r1k1/8/8/8/8/8/8/R3K2R w KQ - 0 1" in
+  check "cant castle short out of check" (not (legal in_check "e1g1"));
+  check "cant castle long out of check" (not (legal in_check "e1c1"));
+  let f1_attacked = "5rk1/8/8/8/8/8/8/R3K2R w KQ - 0 1" in
+  check "cant castle through an attacked f1" (not (legal f1_attacked "e1g1"));
+  check "the other side is still fine" (legal f1_attacked "e1c1");
+  check "cant castle into check on g1"
+    (not (legal "6rk/8/8/8/8/8/8/R3K2R w KQ - 0 1" "e1g1"));
+  check "b1 attacked doesnt stop castling long"
+    (legal "1r4k1/8/8/8/8/8/8/R3K2R w KQ - 0 1" "e1c1");
+  check "no castling without the right"
+    (not (legal "r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1" "e1g1"));
+  (* en passant: taking removes two pawns from the 5th rank at once, which
+     can open the rank to a rook *)
+  check "en passant is legal normally"
+    (legal "8/8/8/K2pP3/8/8/8/7k w - d6 0 1" "e5d6");
+  check "en passant cant expose your own king"
+    (not (legal "8/8/8/K2pP2r/8/8/8/7k w - d6 0 1" "e5d6"))
 (* ------------------------------------------------------------------ *)
 (* Runner                                                              *)
 (* ------------------------------------------------------------------ *)
@@ -1181,6 +1260,7 @@ let foundation_tests =
     ("move generation", test_move_generation);
     ("attacks", test_attacks);
     ("rules", test_rules);
+    ("perft: start", test_perft_start);
     ("en passant", test_en_passant);
     ("promotion", test_promotion);
     ("castling", test_castling);
@@ -1192,8 +1272,13 @@ let foundation_tests =
 
 (* Tests written before the code they describe. Their failures are a to-do
    list, not a broken build. *)
-let staged_tests : (string * (unit -> unit)) list = []
-
+let staged_tests : (string * (unit -> unit)) list =
+  [
+    (* need castling + en passant in Movegen. move these up once it lands *)
+    ("rules: castling and en passant", test_rules_special);
+    ("perft: tricky positions", test_perft_special);
+  ]
+  
 let () =
   print_endline "=== foundation ===";
   group := `Foundation;
