@@ -12,3 +12,9 @@
  (name test_perft)
  (modules test_perft)
  (libraries chessOCaml))
+
+; End-to-end tests of the program in test/*.t: dune runs each command shown
+; and checks the output matches. After a deliberate change in output, review
+; it with dune test and accept it with dune promote.
+(cram
+ (deps %{bin:chessOCaml}))
