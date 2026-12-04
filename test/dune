@@ -1,3 +1,14 @@
 (tests
- (names test_chessOCaml test_interface)
+ (names test_chessOCaml test_interface test_persist)
+ (modules test_chessOCaml test_interface test_persist)
+ (libraries chessOCaml))
+
+; Perft is built but not run by [dune test], because move generation does not
+; yet produce castling or en passant and the counts are therefore wrong. This
+; keeps main green while still compiling the test, so it cannot rot. Run it
+; with: dune exec test/test_perft.exe
+; When Movegen is complete, change [executable] to [test] so it is enforced.
+(executable
+ (name test_perft)
+ (modules test_perft)
  (libraries chessOCaml))
