@@ -13,6 +13,7 @@ type t = {
   bot : Color.t option;
   selected : Square.t option;
   rng : Random.State.t;
+      (** never advanced in place: see [settle], which works on a copy *)
 }
 
 type action =
@@ -33,10 +34,10 @@ let say messages = { messages; actions = [] }
 let nothing = say []
 let act action = { messages = []; actions = [ action ] }
 
-(* [then_ (s, first) f] runs [f s] and puts [first]'s messages and actions
-   before its own. This is how a command's reply is followed by the
+(* [followed_by (s, first) f] runs [f s] and puts [first]'s messages and
+   actions before its own. This is how a command's reply is followed by the
    computer's. *)
-let then_ (s, first) f =
+let followed_by (s, first) f =
   let s, second = f s in
   ( s,
     {
@@ -48,9 +49,9 @@ let then_ (s, first) f =
 (* Wording                                                             *)
 (* ------------------------------------------------------------------ *)
 
-let side = function
-  | Color.White -> "White"
-  | Color.Black -> "Black"
+(* "White" or "Black": [Color.to_string], capitalized, so the names come
+   from one place. *)
+let side color = String.capitalize_ascii (Color.to_string color)
 
 (* "white knight" becomes "White knight". *)
 let piece_name piece = String.capitalize_ascii (Piece.to_string piece)
@@ -88,16 +89,21 @@ let computer_to_move s =
 
    [Bot.choose] picks from the legal moves, so the move is legal and is
    played with [Game.apply_unchecked], as [Engine.play]'s documentation asks
-   of code that already holds a legal move. *)
+   of code that already holds a legal move.
+
+   [Bot.choose] advances the random state it is given. It is given a copy,
+   and the copy goes into the new session, so the old session is untouched:
+   the same session given the same command always gives the same result. *)
 let rec settle s =
   if not (computer_to_move s) then (s, nothing)
   else
-    match Bot.choose ~rng:s.rng s.game with
+    let rng = Random.State.copy s.rng in
+    match Bot.choose ~rng s.game with
     | None -> (s, nothing) (* no legal moves: the game is over *)
     | Some move ->
         let mover = Game.turn s.game in
-        let s = { s with game = Game.apply_unchecked s.game move } in
-        then_
+        let s = { s with game = Game.apply_unchecked s.game move; rng } in
+        followed_by
           (s, say [ side mover ^ " plays " ^ Move.to_string move ^ "." ])
           settle
 
@@ -205,7 +211,7 @@ let set_bot s = function
   | None -> ({ s with bot = None }, say [ "The computer has stopped playing." ])
   | Some computer ->
       let human = Color.opposite computer in
-      then_
+      followed_by
         ( { s with bot = Some computer; perspective = human },
           say
             [
@@ -215,7 +221,7 @@ let set_bot s = function
         settle
 
 let new_game s =
-  then_ ({ s with game = Engine.new_game () }, say [ "New game." ]) settle
+  followed_by ({ s with game = Engine.new_game () }, say [ "New game." ]) settle
 
 let show_fen s = (s, say [ Fen.of_position (Game.position s.game) ])
 
@@ -240,9 +246,10 @@ let create ?(style = Render.Fancy) ?perspective ?bot ?rng game =
     | None, Some computer -> Color.opposite computer
     | None, None -> Color.White
   in
+  (* A copy, so the caller's state is never advanced by this session. *)
   let rng =
     match rng with
-    | Some rng -> rng
+    | Some rng -> Random.State.copy rng
     | None -> Random.State.make_self_init ()
   in
   settle { game; style; perspective; bot; selected = None; rng }

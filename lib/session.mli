@@ -18,8 +18,10 @@
     the computer's turn, the computer moves before the function returns. *)
 
 type t
-(** A session. Immutable, except that it holds the random state the computer
-    uses to break ties, which advances each time the computer moves. *)
+(** A session. Immutable, like everything in [lib]: the same session given
+    the same command always gives the same result, even when the computer
+    moves, because the random state it uses is copied rather than advanced
+    in place. *)
 
 (** Something the program must do that this module cannot, because it is
     input or output. (Not called an effect: [effect] is a keyword from OCaml
@@ -52,7 +54,8 @@ val create :
       [White] otherwise.
     - [rng] breaks ties between the computer's equally good moves. Pass a
       seeded state, such as [Random.State.make [| 0 |]], for a game that
-      replays the same way; by default it is seeded from the system.
+      replays the same way; by default it is seeded from the system. The
+      session works on a copy, so [rng] itself is never advanced.
 
     It returns a reply because the computer moves at once if it is its
     turn. *)
@@ -79,8 +82,9 @@ val step : t -> Command.t -> t * reply
 
 val handle : t -> string -> t * reply
 (** [handle s line] reads [line] with {!Command.parse} and carries it out
-    with {!step}. A line that is not a command leaves [s] unchanged and
-    replies with the reason. *)
+    with {!step}. A line {!Command.parse} rejects, such as a blank line or
+    ["undo 2"], leaves [s] unchanged and replies with the reason. A line
+    that is not a command name is a move, and is handled as one. *)
 
 val load : t -> Game.t -> t * reply
 (** [load s game] is [s] playing [game] instead, keeping the settings. This

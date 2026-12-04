@@ -20,7 +20,7 @@ val highlights : Session.t -> (Square.t * Render.highlight) list
 val status_line : Session.t -> string
 (** [status_line s] is one line saying how the game stands, without a
     newline, such as ["Move 3. White to move. Last move: e7e5."],
-    ["Move 3. White to move, in check. Last move: d8h4."],
+    ["Move 3. White to move, in check. Last move: f8b4."],
     ["Checkmate: Black wins."] or ["Draw by stalemate."]. When the computer
     plays a side the line ends with which one, as in
     ["(The computer plays Black.)"]. *)

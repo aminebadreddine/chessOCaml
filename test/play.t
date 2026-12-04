@@ -78,34 +78,31 @@ Fool's mate. Once the game is over, a move is refused for that reason.
   The game is over. Type undo to take back a move, or new to start again.
   Checkmate: Black wins.
 
-The computer replies to each move.
+The computer replies to each move. Which move it picks belongs to Bot (and
+to the order Movegen generates moves in), not to the game loop, so its moves
+are replaced with <move>: this checks that it replies, not what it plays.
 
-  $ chessOCaml --plain --bot black --seed 0 <<EOF | sed 's/^> //' | grep -E "plays|Move"
+  $ chessOCaml --plain --bot black --seed 0 <<EOF | sed 's/^> //' | grep -E "plays|Move" | sed -E 's/[a-h][1-8][a-h][1-8][qrbn]?/<move>/g'
   > e2e4
   > d2d4
   > EOF
   Move 1. White to move. (The computer plays Black.)
-  Black plays a7a5.
-  Move 2. White to move. Last move: a7a5. (The computer plays Black.)
-  Black plays e7e6.
-  Move 3. White to move. Last move: e7e6. (The computer plays Black.)
+  Black plays <move>.
+  Move 2. White to move. Last move: <move>. (The computer plays Black.)
+  Black plays <move>.
+  Move 3. White to move. Last move: <move>. (The computer plays Black.)
 
 When the computer plays White it moves first, and the board is drawn from
-Black's side.
+Black's side: ranks from 1 at the top to 8 at the bottom, files from h to a.
 
-  $ chessOCaml --plain --bot white --seed 0 </dev/null | head -12
-  Type a move such as e2e4, or help for the commands.
-  White plays h2h3.
-  
-  1 R N B K Q B N R 
-  2 . P P P P P P P 
-  3 P . . . . . . . 
-  4 . . . . . . . . 
-  5 . . . . . . . . 
-  6 . . . . . . . . 
-  7 p p p p p p p p 
-  8 r n b k q b n r 
-    h g f e d c b a
+  $ chessOCaml --plain --bot white --seed 0 </dev/null > game.txt
+  $ grep plays game.txt | sed -E 's/[a-h][1-8][a-h][1-8][qrbn]?/<move>/g'
+  White plays <move>.
+  Move 1. Black to move. Last move: <move>. (The computer plays White.)
+  $ grep -E "^[1-8] " game.txt | cut -c1 | tr -d '\n'; echo
+  12345678
+  $ grep -c "h g f e d c b a" game.txt
+  1
 
 Help lists the commands.
 

@@ -1,8 +1,7 @@
 (** What the player sees. Owner: Amine. Backup: Yedidia. *)
 
-let side = function
-  | Color.White -> "White"
-  | Color.Black -> "Black"
+(* "White" or "Black", from [Color.to_string] as in Session. *)
+let side color = String.capitalize_ascii (Color.to_string color)
 
 (* ------------------------------------------------------------------ *)
 (* Highlights                                                          *)

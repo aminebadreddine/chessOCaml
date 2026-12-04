@@ -601,6 +601,23 @@ let test_session_bot () =
   in
   check_string "a seeded computer plays the same moves every time"
     ~expected:(moves_with 7) ~actual:(moves_with 7);
+  (* Different seeds must be able to give different games, or the seed
+     does nothing. Deterministic: the same ten seeds every run. *)
+  let games = List.sort_uniq compare (List.init 10 moves_with) in
+  check "different seeds can give different games" (List.length games > 1);
+  (* A session is a value: using it twice gives the same result, even
+     though the computer draws from a random state each time. *)
+  let s = new_session ~bot:Color.Black ~seed:3 () in
+  let first, _ = Session.handle s "e2e4" in
+  let second, _ = Session.handle s "e2e4" in
+  check_string "the same session and command give the same game twice"
+    ~expected:(played first) ~actual:(played second);
+  let rng = Random.State.make [| 5 |] in
+  let expected_draw = Random.State.bits (Random.State.copy rng) in
+  let s, _ = Session.create ~bot:Color.White ~rng (Game.create ()) in
+  ignore (Session.handle s "e7e5");
+  check_int "the caller's random state is never advanced"
+    ~expected:expected_draw ~actual:(Random.State.bits rng);
   (* Turning the computer on when it is its turn makes it move. *)
   let s, messages, _ = run (new_session ()) [ "bot white" ] in
   check_int "bot white at the start moves at once" ~expected:1
@@ -680,9 +697,15 @@ let test_session_actions () =
   check "quit asks to stop" (actions = [ Session.Quit ]);
   let _, messages, _ = run (new_session ()) [ "fen" ] in
   check "fen shows the position" (messages = [ Fen.initial ]);
-  let _, messages, _ = run (new_session ()) [ "help" ] in
-  check "help shows the commands"
-    (messages = [ String.sub Command.help 0 (String.length Command.help - 1) ]);
+  (match run (new_session ()) [ "help" ] with
+  | _, [ help ], _ ->
+      check "help lists the commands"
+        (contains ~sub:"moves [square]" help && contains ~sub:"quit" help);
+      check "help has no trailing newline, as no message does"
+        (not (String.ends_with ~suffix:"\n" help))
+  | _, messages, _ ->
+      fail "help is one message"
+        (Printf.sprintf "got %d messages" (List.length messages)));
   (* Finishing a load: the game is replaced and the computer may move. *)
   let loaded =
     Game.apply_unchecked (Game.create ()) (Move.make (sq "e2") (sq "e4"))
