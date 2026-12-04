@@ -68,6 +68,7 @@ four-week project that is the right trade.
 | `Rules` | legality, check, mate, draws | rendering, input |
 | `Engine` | all of the above | terminal, files |
 | `Render`, `Notation`, `Persist`, `Bot` | the engine's public interface | each other |
+| `Command` | the words a player types: command names, squares, colors | the board, the position, which moves are legal |
 
 Two consequences worth stating outright:
 
