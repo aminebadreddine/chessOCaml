@@ -100,6 +100,24 @@ test_movegen ...))`, which builds each as its own executable. Splitting early
 is worth it once two people are adding tests, since one file is one merge
 conflict.
 
+### Coverage
+
+Coverage uses [bisect_ppx](https://github.com/aantron/bisect_ppx)
+(`opam install bisect_ppx`). Instrumentation is only switched on by the
+flag, so a plain `dune test` does not need it installed.
+
+```
+rm -rf _coverage && mkdir _coverage
+BISECT_FILE=$PWD/_coverage/bisect dune test --force --instrument-with bisect_ppx
+bisect-ppx-report html --coverage-path _coverage -o _coverage/html
+bisect-ppx-report summary --coverage-path _coverage --per-file
+open _coverage/html/index.html   # uncovered lines are red
+```
+
+`BISECT_FILE` is needed because the tests run inside `_build`, where the
+report would not find them. A module no test links against does not appear
+in the report at all, so a missing file means untested, not fully covered.
+
 Once `Movegen` exists, the cheapest way to know it is right is perft: count
 the leaf nodes at depth 1 through 4 from the starting position and compare
 against the published figures (20, 400, 8902, 197281). A move generator that
