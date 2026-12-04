@@ -1,5 +1,5 @@
-(** Tests for the interface layer: {!Render}, and later [Command] and
-    [Session]. Owner: Amine.
+(** Tests for the interface layer: {!Render}, {!Notation}, and later
+    [Command] and [Session]. Owner: Amine.
 
     Kept apart from [test_chessOCaml.ml] so that interface work never has to
     edit the engine suite. The harness is a copy of that file's, so failures
@@ -256,6 +256,99 @@ let test_render_highlights () =
             Board.initial))
 
 (* ------------------------------------------------------------------ *)
+(* Notation: long algebraic                                            *)
+(* ------------------------------------------------------------------ *)
+
+let position_of_fen fen =
+  match Fen.to_position fen with
+  | Ok pos -> pos
+  | Error reason -> failwith ("test bug: bad FEN " ^ fen ^ ": " ^ reason)
+
+(* A white pawn on a7 about to promote, with nothing on a8. *)
+let promotion_position = position_of_fen "4k3/P7/8/8/8/8/8/4K3 w - - 0 1"
+
+(* The white knight on e2 is pinned to its king by the rook on e7. *)
+let pinned_position = position_of_fen "4k3/4r3/8/8/8/8/4N3/4K3 w - - 0 1"
+
+(* The white king on e1 is in check from the rook on a1. *)
+let check_position = position_of_fen "4k3/8/8/8/8/8/8/r3K3 w - - 0 1"
+
+(* [describe r] is a parse result as one line of text, so that results can be
+   compared with [check_string] and a failure shows the whole value. *)
+let describe = function
+  | Ok m -> "Ok " ^ Move.to_string m
+  | Error (Notation.Malformed s) -> Printf.sprintf "Malformed %S" s
+  | Error (Notation.No_such_move s) -> Printf.sprintf "No_such_move %S" s
+  | Error (Notation.Ambiguous (s, moves)) ->
+      Printf.sprintf "Ambiguous %S [%s]" s
+        (String.concat " " (List.map Move.to_string moves))
+
+let check_parse name pos text ~expected =
+  check_string name ~expected ~actual:(describe (Notation.parse pos text))
+
+let test_notation_long_algebraic () =
+  let start = Position.initial in
+  (* Legal moves are read. *)
+  check_parse "a pawn push" start "e2e4" ~expected:"Ok e2e4";
+  check_parse "a knight move" start "g1f3" ~expected:"Ok g1f3";
+  check_parse "upper case and surrounding whitespace" start "  E2E4 \n"
+    ~expected:"Ok e2e4";
+  (* Text that is not move-shaped. *)
+  check_parse "empty input" start "" ~expected:"Malformed \"\"";
+  check_parse "only whitespace" start "   " ~expected:"Malformed \"\"";
+  check_parse "one square" start "e2" ~expected:"Malformed \"e2\"";
+  check_parse "off the board" start "z9e4" ~expected:"Malformed \"z9e4\"";
+  check_parse "too long" start "e2e4e5" ~expected:"Malformed \"e2e4e5\"";
+  check_parse "promotion to a king" promotion_position "a7a8k"
+    ~expected:"Malformed \"a7a8k\"";
+  (* Move-shaped, but not legal. *)
+  check_parse "a pawn cannot move three squares" start "e2e5"
+    ~expected:"No_such_move \"e2e5\"";
+  check_parse "from an empty square" start "e4e5"
+    ~expected:"No_such_move \"e4e5\"";
+  check_parse "the other side's piece" start "e7e5"
+    ~expected:"No_such_move \"e7e5\"";
+  check_parse "a promotion letter on an ordinary move" start "e2e4q"
+    ~expected:"No_such_move \"e2e4q\"";
+  check_parse "a pinned piece cannot move" pinned_position "e2c3"
+    ~expected:"No_such_move \"e2c3\"";
+  check_parse "the king cannot stay in check" check_position "e1f1"
+    ~expected:"No_such_move \"e1f1\"";
+  check_parse "the king can step out of check" check_position "e1e2"
+    ~expected:"Ok e1e2";
+  (* Promotion. *)
+  check_parse "promote to a queen" promotion_position "a7a8q"
+    ~expected:"Ok a7a8q";
+  check_parse "promote to a knight, upper case" promotion_position "a7a8N"
+    ~expected:"Ok a7a8n";
+  check_parse "a promotion with no piece is ambiguous" promotion_position
+    "a7a8" ~expected:"Ambiguous \"a7a8\" [a7a8n a7a8b a7a8r a7a8q]"
+
+let test_notation_errors () =
+  let message pos text =
+    match Notation.parse pos text with
+    | Ok _ -> failwith ("test bug: " ^ text ^ " parsed")
+    | Error e -> Notation.error_to_string e
+  in
+  let malformed = message Position.initial "hello" in
+  check "Malformed quotes the input" (contains ~sub:"\"hello\"" malformed);
+  check "Malformed shows an example" (contains ~sub:"e2e4" malformed);
+  check "No_such_move quotes the input"
+    (contains ~sub:"\"e2e5\"" (message Position.initial "e2e5"));
+  let promotion = message promotion_position "a7a8" in
+  check "an ambiguous promotion asks for a piece"
+    (contains ~sub:"which piece" promotion);
+  check "an ambiguous promotion lists the choices"
+    (contains ~sub:"a7a8n, a7a8b, a7a8r or a7a8q" promotion);
+  let knights =
+    [ Move.make (sq "b1") (sq "d2"); Move.make (sq "f3") (sq "d2") ]
+  in
+  let other = Notation.error_to_string (Notation.Ambiguous ("Nd2", knights)) in
+  check "any other ambiguity lists the moves without mentioning promotion"
+    (contains ~sub:"b1d2 or f3d2" other
+    && not (contains ~sub:"which piece" other))
+
+(* ------------------------------------------------------------------ *)
 (* Runner                                                              *)
 (* ------------------------------------------------------------------ *)
 
@@ -274,6 +367,8 @@ let () =
       ("render: plain", test_render_plain);
       ("render: fancy", test_render_fancy);
       ("render: highlights", test_render_highlights);
+      ("notation: long algebraic", test_notation_long_algebraic);
+      ("notation: error messages", test_notation_errors);
     ];
   Printf.printf "\n%d interface checks, %d failures\n" !checks !failures;
   if !failures > 0 then exit 1
