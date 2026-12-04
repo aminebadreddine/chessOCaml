@@ -281,7 +281,7 @@ let pawn_move_helper (_pos : Position.t) (_sq : Square.t) : Square.t list =
 
           forward @ double_forward @
           diagonal_capture (file - 1) @
-          diagonal_capture (file + 1)
+          diagonal_capture (file + 1)  @ en_passant_helper _pos _sq
 
       | Color.White -> (
         let forward =
