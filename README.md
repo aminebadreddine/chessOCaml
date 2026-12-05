@@ -77,61 +77,72 @@ what the module actually needs, and announce the change in the group chat.
 position from one line of text, so a test case is a FEN string rather than a
 dozen calls to `Board.set`.
 
-## Verifying the engine
-
-Once `Movegen` and `Rules` exist, the cheapest way to know they are right is
-perft: count the leaf nodes of the move tree to a given depth and compare
-against published figures. From the starting position the counts are 20, 400,
-8902, and 197281 for depths 1 to 4.
-
-That is a far stronger check than hand-written cases, because a single wrong
-rule anywhere shows up as a wrong total. Use these five positions, which exist
-precisely to catch the rules that are easy to get wrong:
-
-| Position | FEN | Depths 1-3 |
-|---|---|---|
-| start | `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1` | 20, 400, 8902 |
-| Kiwipete | `r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1` | 48, 2039, 97862 |
-| en passant | `8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1` | 14, 191, 2812 |
-| promotions | `r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1` | 6, 264, 9467 |
-| position 5 | `rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8` | 44, 1486, 62379 |
-
-`Fen.to_position` turns each row into a position in one line. The foundation
-has already been checked against all five with a scratch move generator, so a
-mismatch points at `Movegen` or `Rules`, not at the board or the position.
-
 ## Testing
 
-No external test library, so a fresh clone runs `dune test` with nothing
-installed. If we move to OUnit2 later, only the harness at the top of
-`test/test_chessOCaml.ml` changes.
+```
+dune test        # all four suites and the end-to-end test
+opam install ounit2 qcheck-core qcheck-ounit    # once, if you do not have them
+```
 
-The suite is one file today. When it outgrows that, split it by area and
-switch `test/dune` from `(test (name ...))` to `(tests (names test_board
-test_movegen ...))`, which builds each as its own executable. Splitting early
-is worth it once two people are adding tests, since one file is one merge
-conflict.
+Tests are written with **OUnit2**, as in lecture and the assignments. Four
+suites, run by `dune test`:
+
+| Suite | Covers |
+|---|---|
+| `test_chessOCaml.ml` | the engine: board, position, game, FEN, move generation, rules, bot, perft |
+| `test_interface.ml` | render, notation, command, session, view |
+| `test_persist.ml` | saving and loading |
+| `test_properties.ml` | **QCheck** properties over generated games |
+| `play.t` | a cram test driving the real executable end to end |
+
+### Property-based tests
+
+The example-based suites check positions someone thought to write down. The
+QCheck suite checks statements that must hold for *every* position, over
+games it generates itself by playing random legal moves from the start. A
+test input is a seed and a number of plies, so a failure is reproducible and
+QCheck can shrink it to a shorter game. A counterexample prints as a save
+file, so it can be replayed with `dune exec chessOCaml -- --load <file>`.
+
+The properties:
+
+- a position survives FEN and back
+- undo after a move restores the previous position
+- every move `Rules` offers is accepted by `Engine`
+- no legal move leaves the mover's own king attacked
+- a game survives saving and loading
+- a move survives printing and reading back
+- the halfmove clock resets on exactly a pawn move or a capture
+- **a mirrored position has the same number of legal moves**
+
+That last one is the one that earns its place. The others check that the
+moves offered are *sound*; a move that is never generated breaks none of
+them. Chess is symmetric under flipping the board top to bottom and swapping
+colors, so a position and its mirror must have the same number of legal
+moves — and any rule implemented for one color but not the other breaks it
+at once. We verified this by deliberately reintroducing a real bug we had
+(Black's en passant capture was not generated for two weeks while every
+example-based test passed except perft): the mirror property fails on it and
+shrinks to a 26-move counterexample.
+
+Properties are checked at every position a generated game passed through,
+not only the last one. Checking only the final position samples one position
+per test, and situations as rare as an available en passant capture never
+show up.
+
+### Perft
+
+Move generation is also checked against published perft counts — the number
+of leaf nodes in the move tree at a given depth. This is one of the few
+tests with an external ground truth rather than an expected value we wrote
+ourselves, and a single wrong rule anywhere changes the total. The suite
+checks the standard five positions, which exist to stress pins, castling
+through attacked squares, en passant and promotion.
 
 ### Coverage
 
-Coverage uses [bisect_ppx](https://github.com/aantron/bisect_ppx)
-(`opam install bisect_ppx`). Instrumentation is only switched on by the
-flag, so a plain `dune test` does not need it installed.
-
 ```
-rm -rf _coverage && mkdir _coverage
-BISECT_FILE=$PWD/_coverage/bisect dune test --force --instrument-with bisect_ppx
-bisect-ppx-report html --coverage-path _coverage -o _coverage/html
-bisect-ppx-report summary --coverage-path _coverage --per-file
-open _coverage/html/index.html   # uncovered lines are red
+dune test --instrument-with bisect_ppx --force
+bisect-ppx-report html && open _coverage/index.html
 ```
 
-`BISECT_FILE` is needed because the tests run inside `_build`, where the
-report would not find them. A module no test links against does not appear
-in the report at all, so a missing file means untested, not fully covered.
-
-Once `Movegen` exists, the cheapest way to know it is right is perft: count
-the leaf nodes at depth 1 through 4 from the starting position and compare
-against the published figures (20, 400, 8902, 197281). A move generator that
-matches those is almost certainly correct, which is not something most student
-projects can say about their core.

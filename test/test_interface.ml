@@ -6,32 +6,29 @@
     read the same way. Every check here is in the foundation group: the
     interface does not depend on any unimplemented rule. *)
 
+open OUnit2
 open ChessOCaml
 
 (* ------------------------------------------------------------------ *)
 (* Harness                                                             *)
 (* ------------------------------------------------------------------ *)
 
-let failures = ref 0
-let checks = ref 0
+(* The project's check helpers, written on top of OUnit2 so the tests below
+   read as before while OUnit2 does the running and reporting. Each named
+   section in the suite at the bottom becomes one OUnit2 test case; a failing
+   check aborts that section and OUnit2 names it in the report. *)
 
-let fail name detail =
-  incr failures;
-  Printf.printf "  FAIL  %s\n        %s\n" name detail
-
-let check name condition =
-  incr checks;
-  if not condition then fail name "expected this to hold"
+let check name condition = assert_bool name condition
 
 let check_string name ~expected ~actual =
-  incr checks;
-  if expected <> actual then
-    fail name (Printf.sprintf "expected %S but got %S" expected actual)
+  assert_equal ~msg:name ~printer:(Printf.sprintf "%S") expected actual
 
 let check_int name ~expected ~actual =
-  incr checks;
-  if expected <> actual then
-    fail name (Printf.sprintf "expected %d but got %d" expected actual)
+  assert_equal ~msg:name ~printer:string_of_int expected actual
+
+(* For the cases a [check] cannot express, such as an unexpected constructor. *)
+let fail name detail = assert_failure (name ^ ": " ^ detail)
+
 
 let sq name =
   match Square.of_string name with
@@ -770,33 +767,24 @@ let test_view () =
 (* Runner                                                              *)
 (* ------------------------------------------------------------------ *)
 
-let run_guarded name f =
-  try f () with
-  | Failure m -> fail name ("raised Failure: " ^ m)
-  | Invalid_argument m -> fail name ("raised Invalid_argument: " ^ m)
+let suite =
+  "interface"
+  >::: [
+         "render: plain" >:: (fun _ -> test_render_plain ());
+         "render: fancy" >:: (fun _ -> test_render_fancy ());
+         "render: highlights" >:: (fun _ -> test_render_highlights ());
+         "notation: long algebraic" >:: (fun _ -> test_notation_long_algebraic ());
+         "notation: error messages" >:: (fun _ -> test_notation_errors ());
+         "command: parsing" >:: (fun _ -> test_command_parse ());
+         "command: errors" >:: (fun _ -> test_command_errors ());
+         "command: help and printing" >:: (fun _ -> test_command_help ());
+         "session: moves" >:: (fun _ -> test_session_moves ());
+         "session: undo" >:: (fun _ -> test_session_undo ());
+         "session: the computer" >:: (fun _ -> test_session_bot ());
+         "session: listing moves" >:: (fun _ -> test_session_moves_list ());
+         "session: settings" >:: (fun _ -> test_session_settings ());
+         "session: actions" >:: (fun _ -> test_session_actions ());
+         "view" >:: (fun _ -> test_view ());
+       ]
 
-let () =
-  print_endline "=== interface ===";
-  List.iter
-    (fun (name, f) ->
-      print_endline name;
-      run_guarded name f)
-    [
-      ("render: plain", test_render_plain);
-      ("render: fancy", test_render_fancy);
-      ("render: highlights", test_render_highlights);
-      ("notation: long algebraic", test_notation_long_algebraic);
-      ("notation: error messages", test_notation_errors);
-      ("command: parsing", test_command_parse);
-      ("command: errors", test_command_errors);
-      ("command: help and printing", test_command_help);
-      ("session: moves", test_session_moves);
-      ("session: undo", test_session_undo);
-      ("session: the computer", test_session_bot);
-      ("session: listing moves", test_session_moves_list);
-      ("session: settings", test_session_settings);
-      ("session: actions", test_session_actions);
-      ("view", test_view);
-    ];
-  Printf.printf "\n%d interface checks, %d failures\n" !checks !failures;
-  if !failures > 0 then exit 1
+let () = run_test_tt_main suite
