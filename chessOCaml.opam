@@ -18,6 +18,9 @@ bug-reports: "https://github.com/aminebadreddine/chessOCaml/issues"
 depends: [
   "dune" {>= "3.24"}
   "ocaml"
+  "ounit2" {with-test}
+  "qcheck-core" {with-test}
+  "qcheck-ounit" {with-test}
   "odoc" {with-doc}
 ]
 build: [

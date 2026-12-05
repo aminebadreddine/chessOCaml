@@ -1,27 +1,25 @@
 (** Tests for saving and loading games. *)
 
+open OUnit2
 open ChessOCaml
 
-let failures = ref 0
-let checks = ref 0
+(* The project's check helpers, written on top of OUnit2 so the tests below
+   read as before while OUnit2 does the running and reporting. Each named
+   section in the suite at the bottom becomes one OUnit2 test case; a failing
+   check aborts that section and OUnit2 names it in the report. *)
 
-let fail name detail =
-  incr failures;
-  Printf.printf "  FAIL  %s\n        %s\n" name detail
-
-let check name condition =
-  incr checks;
-  if not condition then fail name "expected this to hold"
+let check name condition = assert_bool name condition
 
 let check_string name ~expected ~actual =
-  incr checks;
-  if expected <> actual then
-    fail name (Printf.sprintf "expected %S but got %S" expected actual)
+  assert_equal ~msg:name ~printer:(Printf.sprintf "%S") expected actual
 
 let check_int name ~expected ~actual =
-  incr checks;
-  if expected <> actual then
-    fail name (Printf.sprintf "expected %d but got %d" expected actual)
+  assert_equal ~msg:name ~printer:string_of_int expected actual
+
+(* For the cases a [check] cannot express, such as an unexpected constructor. *)
+let fail name detail = assert_failure (name ^ ": " ^ detail)
+
+let checks = ref 0
 
 let mv text =
   match Move.of_string text with
@@ -38,8 +36,7 @@ let play_all texts =
 
 let moves_of g = String.concat " " (List.map Move.to_string (Game.moves g))
 
-let () =
-  print_endline "=== persist ===";
+let test_persist _ =
 
   (* A new game is one FEN line and an empty move line. *)
   let fresh = Persist.to_string (Game.create ()) in
@@ -136,5 +133,7 @@ let () =
   | Ok _ -> fail "loading a missing file" "it succeeded"
   | Error _ -> incr checks);
 
-  Printf.printf "\n%d persist checks, %d failures\n" !checks !failures;
-  if !failures > 0 then exit 1 else print_endline "All green."
+  ()
+
+let suite = "persist" >::: [ "saving and loading" >:: test_persist ]
+let () = run_test_tt_main suite

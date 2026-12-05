@@ -12,41 +12,32 @@
     empty at the moment. Add to it when writing tests before the code, and
     move each one into the foundation list as its feature lands. *)
 
+open OUnit2
 open ChessOCaml
 
 (* ------------------------------------------------------------------ *)
 (* Harness                                                             *)
 (* ------------------------------------------------------------------ *)
 
-let foundation_failures = ref 0
-let staged_failures = ref 0
-let checks = ref 0
-let group = ref `Foundation
+(* The project's check helpers, written on top of OUnit2 so the tests below
+   read as before while OUnit2 does the running and reporting. Each named
+   section in the suite at the bottom becomes one OUnit2 test case; a failing
+   check aborts that section and OUnit2 names it in the report. *)
 
-let fail name detail =
-  (match !group with
-  | `Foundation -> incr foundation_failures
-  | `Staged -> incr staged_failures);
-  Printf.printf "  FAIL  %s\n        %s\n" name detail
+let check name condition = assert_bool name condition
 
-let check name condition =
-  incr checks;
-  if not condition then fail name "expected this to hold"
-
-(* Comparing by printed form keeps failures readable without a pretty-printer
-   for every type. *)
 let check_string name ~expected ~actual =
-  incr checks;
-  if expected <> actual then
-    fail name (Printf.sprintf "expected %S but got %S" expected actual)
+  assert_equal ~msg:name ~printer:(Printf.sprintf "%S") expected actual
 
 let check_int name ~expected ~actual =
-  incr checks;
-  if expected <> actual then
-    fail name (Printf.sprintf "expected %d but got %d" expected actual)
+  assert_equal ~msg:name ~printer:string_of_int expected actual
 
-let section name =
-  Printf.printf "%s\n" name
+(* For the cases a [check] cannot express, such as an unexpected constructor. *)
+let fail name detail = assert_failure (name ^ ": " ^ detail)
+
+(* Section headings were the old runner's; OUnit2 reports names itself. *)
+let section (_ : string) = ()
+
 
 (* Parsing helpers. A test that names a bad square is a broken test, so these
    raise rather than returning an option. *)
@@ -1492,11 +1483,6 @@ let test_bot_full_games () =
 (* Runner                                                              *)
 (* ------------------------------------------------------------------ *)
 
-let run_guarded name f =
-  try f () with
-  | Failure m -> fail name ("raised Failure: " ^ m)
-  | Invalid_argument m -> fail name ("raised Invalid_argument: " ^ m)
-
 let foundation_tests =
   [
     ("squares", test_squares);
@@ -1533,24 +1519,10 @@ let staged_tests : (string * (unit -> unit)) list =
     ("perft: tricky positions", test_perft_special);
   ]
 
-let () =
-  print_endline "=== foundation ===";
-  group := `Foundation;
-  List.iter (fun (name, f) -> run_guarded name f) foundation_tests;
+let suite =
+  "chessOCaml"
+  >::: List.map
+         (fun (name, f) -> name >:: fun _ -> f ())
+         (foundation_tests @ staged_tests)
 
-  if staged_tests <> [] then (
-    print_endline "\n=== staged features (not implemented yet) ===";
-    group := `Staged;
-    List.iter (fun (name, f) -> run_guarded name f) staged_tests);
-
-  Printf.printf "\n%d checks, %d foundation failures, %d staged failures\n"
-    !checks !foundation_failures !staged_failures;
-
-  if !foundation_failures > 0 then (
-    print_endline "FOUNDATION BROKEN: something everyone depends on is wrong.";
-    exit 1)
-  else if !staged_failures > 0 then
-    Printf.printf
-      "Foundation is green. %d staged checks are waiting on their features.\n"
-      !staged_failures
-  else print_endline "All green."
+let () = run_test_tt_main suite
