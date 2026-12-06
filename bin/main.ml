@@ -180,26 +180,27 @@ let show s =
 (* Actions                                                             *)
 (* ------------------------------------------------------------------ *)
 
-(* [perform s action] carries out what [Session] cannot. *)
-let perform s (action : Session.action) =
+(* [carry_out s action] carries out what [Session] cannot, returning the
+   session and what to tell the player. *)
+let carry_out s (action : Session.action) =
   match action with
-  | Save (file, game) ->
-      (match Persist.save file game with
-      | Ok () -> print_endline ("Saved to " ^ file ^ ".")
-      | Error reason ->
-          print_endline ("Could not save to " ^ file ^ ": " ^ reason));
-      s
+  | Save (file, game) -> (
+      match Persist.save file game with
+      | Ok () -> (s, [ "Saved to " ^ file ^ "." ])
+      | Error reason -> (s, [ "Could not save to " ^ file ^ ": " ^ reason ]))
   | Load file -> (
       match Persist.load file with
-      | Error reason ->
-          print_endline ("Could not load " ^ file ^ ": " ^ reason);
-          s
+      | Error reason -> (s, [ "Could not load " ^ file ^ ": " ^ reason ])
       | Ok game ->
-          print_endline ("Loaded " ^ file ^ ".");
           let s, reply = Session.load s game in
-          print_messages reply;
-          s)
+          (s, ("Loaded " ^ file ^ ".") :: reply.messages))
   | Quit -> exit 0
+
+(* [perform s action] carries it out and prints what to tell the player. *)
+let perform s action =
+  let s, messages = carry_out s action in
+  List.iter print_endline messages;
+  s
 
 (* ------------------------------------------------------------------ *)
 (* The loop                                                            *)
@@ -287,20 +288,37 @@ let terminal_size () =
 let frame_extra = 4
 let min_move_rows = 0
 
-(* The biggest square size whose board fits the terminal with room left for
-   the status line and a few moves. [None] when even the smallest does not
-   fit. *)
-let fitting_size (rows, cols) =
-  let fits size =
-    (8 * size) + frame_extra + min_move_rows <= rows
-    && 8 * ((2 * size) + 1) <= cols
-  in
-  let candidates =
-    List.init
-      (Render.max_square_size - Render.min_square_size + 1)
-      (fun i -> Render.min_square_size + i)
-  in
-  List.find_opt fits (List.rev candidates)
+(* The large board for [s], sized so that [reserve] lines are left free
+   below it, with its pictures; or [None] when it is not wanted (--plain,
+   or output that is not a terminal) or does not fit. Also returns the
+   lines left after the board and the reserve. *)
+let big_board ~reserve (options : options) s =
+  let dims = if on_terminal then terminal_size () else None in
+  match dims with
+  | Some (rows, cols) when Session.style s <> Render.Plain -> (
+      let fits size =
+        (8 * size) + reserve <= rows && 8 * ((2 * size) + 1) <= cols
+      in
+      let sizes =
+        List.init
+          (Render.max_square_size - Render.min_square_size + 1)
+          (fun i -> Render.max_square_size - i)
+      in
+      match List.find_opt fits sizes with
+      | None -> None
+      | Some size ->
+          let perspective = Session.perspective s
+          and pieces = Game.board (Session.game s) in
+          let board =
+            Render.square_board ~size ~perspective
+              ~highlights:(View.highlights s) ~glyphs:(not options.images)
+              pieces
+          and images =
+            if options.images then Render.piece_images ~size ~perspective pieces
+            else ""
+          in
+          Some (board, images, rows - (8 * size) - reserve))
+  | _ -> None
 
 (* One screen: the board, then the status line, then as many moves as the
    rest of the terminal holds. The square board is used when it fits; with
@@ -326,30 +344,18 @@ let watch_frame ?(all_moves = false) options s =
     in
     { board = View.render s; images = ""; below = matchup ^ "\n" ^ moves move_rows }
   in
-  let dims = if on_terminal then terminal_size () else None in
-  match dims with
-  | Some (rows, cols) when Session.style s <> Render.Plain -> (
-      match fitting_size (rows, cols) with
-      | None -> small (Some rows)
-      | Some size ->
-          let perspective = Session.perspective s
-          and pieces = Game.board (Session.game s) in
-          let board =
-            Render.square_board ~size ~perspective
-              ~highlights:(View.highlights s) ~glyphs:(not options.images)
-              pieces
-          and images =
-            if options.images then
-              Render.piece_images ~size ~perspective pieces
-            else ""
-          in
-          let move_rows = rows - (8 * size) - frame_extra in
-          {
-            board;
-            images;
-            below = View.status_line s ^ "\n" ^ matchup ^ "\n" ^ moves move_rows;
-          })
-  | _ -> small (Option.map fst dims)
+  match big_board ~reserve:(frame_extra + min_move_rows) options s with
+  | Some (board, images, move_rows) ->
+      {
+        board;
+        images;
+        below = View.status_line s ^ "\n" ^ matchup ^ "\n" ^ moves move_rows;
+      }
+  | None ->
+      let rows =
+        if on_terminal then Option.map fst (terminal_size ()) else None
+      in
+      small rows
 
 (* [with_screen run] clears the screen and hides the cursor while [run ()]
    executes, then shows the cursor again, even after Ctrl-C. *)
@@ -380,6 +386,40 @@ let rec watch options s rng =
         let s, _ = Session.step s (Command.Move (Move.to_string move)) in
         Unix.sleepf (Float.max 0. options.delay);
         watch options s rng
+
+(* A game at the prompt, for someone at a terminal: the same board as
+   watching, redrawn in place after every command, with the moves, any
+   messages and the prompt under it. *)
+let rec play (options : options) s messages =
+  (* status, blank, messages, prompt, and a spare line *)
+  let reserve = 4 + List.length messages in
+  let tail = String.concat "" (List.map (fun m -> m ^ "\n") messages) in
+  let frame =
+    match big_board ~reserve options s with
+    | Some (board, images, move_rows) ->
+        let moves =
+          if move_rows < 2 then "" else View.move_list ~max_rows:move_rows s
+        in
+        { board; images; below = View.status_line s ^ "\n\n" ^ moves ^ tail }
+    | None -> { board = View.render s; images = ""; below = "\n" ^ tail }
+  in
+  draw frame;
+  print_string "> ";
+  flush stdout;
+  match read_line () with
+  | exception End_of_file ->
+      print_newline ();
+      exit 0
+  | line ->
+      let s, reply = Session.handle s line in
+      let s, extra =
+        List.fold_left
+          (fun (s, acc) action ->
+            let s, more = carry_out s action in
+            (s, acc @ more))
+          (s, []) reply.actions
+      in
+      play options s (reply.messages @ extra)
 
 let starting_game options =
   match options.load with
@@ -449,9 +489,15 @@ let play_game options ?bot ?strategy game =
     Session.create ~style:options.style ?perspective:options.perspective
       ?bot ?strategy ?rng:(seeded options) game
   in
-  print_endline "Type a move such as e2e4, or help for the commands.";
-  print_messages reply;
-  loop s
+  let welcome = "Type a move such as e2e4, or help for the commands." in
+  if on_terminal && Unix.isatty Unix.stdin && options.style <> Render.Plain
+  then (
+    print_string "\027[2J";
+    play options s (welcome :: reply.messages))
+  else (
+    print_endline welcome;
+    print_messages reply;
+    loop s)
 
 (* The computer against itself, redrawn in place. *)
 let watch_game options game =
