@@ -50,7 +50,49 @@ val ascii :
     In [Fancy] style every line ends with the ANSI reset sequence before the
     newline, so color never leaks past the diagram. *)
 
-val svg : ?last_move:Move.t -> Board.t -> string
-(** [svg ?last_move b] is a complete SVG document drawing [b], highlighting
-    [last_move] if given. Same shape as the A1 generator: build the text, let
-    [bin] write the file. Not implemented yet. *)
+val svg :
+  ?perspective:Color.t ->
+  ?highlights:(Square.t * highlight) list ->
+  Board.t ->
+  string
+(** [svg ?perspective ?highlights b] is a standalone SVG image of [b], for a
+    web page or a file. It is the graphical counterpart of {!ascii} and takes
+    the same options, with the same defaults.
+
+    - The board is 8 × 8 squares of 100 units, with rank numbers down the
+      left and file letters along the bottom, in a [viewBox] of
+      ["0 0 840 840"]. [perspective] is the side at the bottom, as in
+      {!ascii}.
+    - Squares use the same colors as the [Fancy] style, and so do [Check]
+      (red) and [Selected] (blue), with [Check] winning when a square has
+      both. Two highlights are drawn differently from [Fancy], which can
+      only color a square: [Last_move] is green, lighter on light squares
+      and darker on dark ones; and [Target] is a dark gray dot on an empty
+      square, or a dark gray ring around a piece that can be captured,
+      drawn whatever the square's color. Each marker has the class
+      [target].
+    - A [Selected] square also gets a dark blue frame, drawn over its fill.
+      So a king that is in check and selected shows both the red of
+      [Check] and the frame, rather than only the red.
+    - Pieces are drawn as our own shapes, all in one style: a thick
+      near-black outline, a white or dark gray body, and a rounded base,
+      standing on one baseline with heights in the usual order (pawn,
+      rook, knight, bishop, queen, king). The knight is drawn as a camel;
+      only its look changes, and it is still a knight everywhere else,
+      including its label. Each piece's group has a class naming what is
+      drawn, such as [piece queen] or [piece camel]. The image needs no
+      fonts or other files. ([Fancy] keeps Unicode glyphs, since a
+      terminal can only print text.)
+    - Every square is a group with a [data-square] attribute naming it, such
+      as [data-square="e2"], and an [aria-label] describing it, such as
+      ["e2, white pawn"]. A page can therefore tell which square was clicked
+      from the click's target, and a screen reader can read the board.
+
+    Every number and name in the output is generated from the board, so
+    nothing in it needs escaping. The result ends with a newline. *)
+
+val piece_svg : Piece.t -> string
+(** [piece_svg p] is a standalone SVG image of [p] alone, drawn exactly as
+    {!svg} draws it on the board (a knight as a camel), in a [viewBox] of
+    ["0 0 100 100"]. For buttons and other places that show a piece by
+    itself, such as a promotion picker. *)

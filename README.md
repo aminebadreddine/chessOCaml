@@ -27,6 +27,7 @@ a letter for a promotion, such as `e7e8q`. Castling is the king's move
 | `undo` | take back the last move (and the computer's reply) |
 | `flip`, `style` | turn the board around; switch between plain and fancy drawing |
 | `bot white`, `bot black`, `bot off` | let the computer play a side, or stop it |
+| `level easy`, `level medium`, `level hard` | how well the computer plays: any legal move; the most material; material while keeping its pieces safe (the default) |
 | `save [file]`, `load file` | save the game (to `game.chess` by default), or load one |
 | `new`, `fen`, `help`, `quit` | new game; show the position in FEN; list the commands; leave |
 
@@ -37,8 +38,31 @@ Options go after `--`, as in `dune exec chessOCaml -- --bot black`:
 | `--plain` | draw without color or Unicode, for terminals that lack them |
 | `--black` | show the board from Black's side |
 | `--bot white\|black` | let the computer play that side |
+| `--level easy\|medium\|hard` | how well the computer plays (hard by default) |
 | `--seed N` | make the computer play the same moves on every run |
 | `--load FILE` | start from a saved game |
+
+## Play in the browser
+
+The same game also runs in a web page, compiled to JavaScript with
+[js_of_ocaml](https://ocsigen.org/js_of_ocaml/). It needs two more packages,
+which the terminal game and the tests do not:
+
+```
+opam install js_of_ocaml js_of_ocaml-ppx
+dune build --profile web --build-dir _build_web @web/web
+open _build_web/default/web/index.html
+```
+
+Click a piece to see its moves, then click a highlighted square to move
+there. The buttons, the computer's side and level, and the text box (which
+takes any move or command from the table above) do what they do in the
+terminal. Saved games are kept in the browser's local storage, so reloading
+the page keeps the game.
+
+The page is only built in the `web` profile, so a plain `dune build` or
+`dune test` never needs js_of_ocaml. It has its own build directory because
+a normal `dune build` deletes outputs that only exist in another profile.
 
 ## What works now
 
@@ -56,7 +80,7 @@ plays any of them correctly.
 Move generation, legality and the bot are in place too, so a full legal game
 can be played through `Engine`: illegal moves are rejected, and check,
 checkmate, stalemate and the draw rules are detected, and the game can be
-played in the terminal, against a person or the computer. What is missing is
+played in the terminal or the browser, against a person or the computer. What is missing is
 castling and en passant generation in `Movegen`.
 
 ## What is left, and whose it is
@@ -66,7 +90,7 @@ castling and en passant generation in `Movegen`.
 | Yedidia | `Board`, `Position`, `Game`, `Fen` | **done** |
 | Xavier | `Movegen` | done except implementation for castling and en passant |
 | Shehroze | `Rules` | **done** |
-| Amine | `Notation`, `Render`, `Persist`, game loop | **done**: `Render`, the game loop (`Command`, `Session`, `View`, `bin/main.ml`), and `Notation` for long algebraic notation. `Persist` is in PR #9. Standard algebraic notation (`Nf3`) and `Render.svg` not started |
+| Amine | `Notation`, `Render`, `Persist`, game loop | **done**: `Render` (terminal and SVG), `Persist`, the game loop (`Command`, `Session`, `View`, `bin/main.ml`), `Notation` for long algebraic notation, and the browser version (`Click`, `web/`). Standard algebraic notation (`Nf3`) not started |
 | Jah | `Bot`, tests | **done**: three strategies, with tests |
 
 The drafted interfaces exist so that everything compiles and nobody is blocked.
@@ -90,7 +114,7 @@ suites, run by `dune test`:
 | Suite | Covers |
 |---|---|
 | `test_chessOCaml.ml` | the engine: board, position, game, FEN, move generation, rules, bot, perft |
-| `test_interface.ml` | render, notation, command, session, view |
+| `test_interface.ml` | render (terminal and SVG), notation, command, session, view, click |
 | `test_persist.ml` | saving and loading |
 | `test_properties.ml` | **QCheck** properties over generated games |
 | `play.t` | a cram test driving the real executable end to end |

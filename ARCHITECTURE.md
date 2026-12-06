@@ -10,13 +10,15 @@ before you write anything.
 2. **The `.mli` is the contract.** It is what your teammates read. Write it
    first.
 3. **Nothing in `lib` prints or exits.** Library code returns values. Only
-   `bin/main.ml` touches the terminal.
+   `bin/main.ml` touches the terminal, and only `web/main.ml` the web page.
 
 ## The map
 
 ```
   bin/main.ml          reads stdin, prints, sets the exit code
+  web/main.ml          the same game in a web page (js_of_ocaml)
   ─────────────────────────────────────────────────────────── the shell
+  Click                a click on a square  ->  a command  (browser)
   View                 what a session should look like on screen
   Session              one game being played: the game, the settings
   ─────────────────────────────────────────────────────────── playing
@@ -54,6 +56,8 @@ untangling one late costs a day.
 | change what the board looks like | `Render` |
 | accept a new way of writing a move | `Notation` |
 | change what the screen shows around the board | `View` |
+| change what clicking the board does in the browser | `Click` |
+| change the browser page itself: buttons, layout, storage | `web/` |
 | make the computer play better | `Bot` |
 | change the save file format | `Persist` |
 | fix a piece moving wrongly | `Movegen` |
@@ -110,7 +114,10 @@ logic. Do not write any.
 **Only `bin/main.ml` does I/O** — plus `Persist`, which reads and writes save
 files. `Session` keeps to this by *returning* the things it cannot do itself
 (save, load, quit) as actions, which `bin/main.ml` then carries out. That is
-why a whole game can be tested without a terminal.
+why a whole game can be tested without a terminal, and why the browser
+version, `web/main.ml`, is only a second front end: it carries out the same
+actions with the browser's local storage instead of files, and decides
+nothing else itself.
 
 **Changing an `.mli` someone else uses? Say so in the group chat immediately.**
 That is the only coordination this design asks of you.

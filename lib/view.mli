@@ -25,6 +25,13 @@ val status_line : Session.t -> string
     plays a side the line ends with which one, as in
     ["(The computer plays Black.)"]. *)
 
+val move_list : Session.t -> string list
+(** [move_list s] is the moves of the game so far, one line per move number
+    in the usual numbered form, such as [["1. e2e4 e7e5"; "2. g1f3"]]. A
+    game that started with Black to move, such as one loaded from a position,
+    begins ["5... e7e5"]. It is empty before the first move. Moves are in
+    long algebraic notation, as typed. *)
+
 val render : Session.t -> string
 (** [render s] is the whole screen for [s]: the board, drawn in the
     session's style from its perspective with {!highlights}, then

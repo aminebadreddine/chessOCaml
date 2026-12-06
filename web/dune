@@ -1,0 +1,40 @@
+; The browser version of the game, compiled to JavaScript by js_of_ocaml
+; (opam install js_of_ocaml js_of_ocaml-ppx). See "Play in the browser" in
+; the README.
+;
+; Everything here is built only in the "web" profile:
+;
+;   dune build --profile web --build-dir _build_web @web/web
+;   open _build_web/default/web/index.html
+;
+; so a plain "dune build" or "dune test" never needs js_of_ocaml. (Making the
+; executable (optional), or emptying this directory's default alias, does not
+; achieve that: dune still fails on the missing library. Tested.)
+;
+; The separate build directory matters too: a plain "dune build" in _build
+; deletes outputs that only exist in another profile, so the page would
+; vanish after every normal build.
+
+; Whole-program compilation gives one small, self-contained main.bc.js.
+(env
+ (web
+  (js_of_ocaml
+   (compilation_mode whole_program))))
+
+(executable
+ (name main)
+ (modes js)
+ (enabled_if
+  (= %{profile} web))
+ (libraries chessOCaml js_of_ocaml)
+ (preprocess
+  (pps js_of_ocaml-ppx)))
+
+; The web alias builds the page and puts everything it loads next to it, in
+; _build_web/default/web with the command above.
+(rule
+ (alias web)
+ (enabled_if
+  (= %{profile} web))
+ (deps main.bc.js index.html style.css)
+ (action (progn)))
