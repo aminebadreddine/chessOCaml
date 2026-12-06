@@ -253,6 +253,232 @@ let test_render_highlights () =
             Board.initial))
 
 (* ------------------------------------------------------------------ *)
+(* Render: SVG                                                         *)
+(* ------------------------------------------------------------------ *)
+
+(* [occurrences ~sub s] is how many times [sub] occurs in [s]. *)
+let occurrences ~sub s =
+  let n = String.length sub and m = String.length s in
+  let rec go i count =
+    if i + n > m then count
+    else if String.sub s i n = sub then go (i + n) (count + 1)
+    else go (i + 1) count
+  in
+  if n = 0 then 0 else go 0 0
+
+(* The opening tag of a square's group and its rectangle, which is where the
+   square is drawn and in what color: [square_tag svg "a8"] is the text from
+   [<g data-square="a8"] up to the end of its [<rect .../>]. *)
+let square_tag svg name =
+  let start_tag = Printf.sprintf "<g data-square=\"%s\"" name in
+  let len = String.length svg and n = String.length start_tag in
+  let rec find i =
+    if i + n > len then failwith ("no square " ^ name)
+    else if String.sub svg i n = start_tag then i
+    else find (i + 1)
+  in
+  let start = find 0 in
+  let stop = String.index_from svg start '/' in
+  String.sub svg start (stop - start)
+
+(* [square_group svg name] is the whole group drawing square [name], from
+   [<g data-square="..."] to its [</g>]: fill, frame and piece. *)
+let square_group svg name =
+  let start_tag = Printf.sprintf "<g data-square=\"%s\"" name in
+  let len = String.length svg and n = String.length start_tag in
+  let rec find i =
+    if i + n > len then failwith ("no square " ^ name)
+    else if String.sub svg i n = start_tag then i
+    else find (i + 1)
+  in
+  let start = find 0 in
+  let rec close i =
+    if String.sub svg i 4 = "</g>" then i + 4 else close (i + 1)
+  in
+  String.sub svg start (close start - start)
+
+(* Fancy's colors, as the SVG draws them. *)
+let light = "#d7af87"
+let dark = "#af875f"
+let selected_blue = "#5fafff"
+let check_red = "#ff5f5f"
+let last_move_light_green = "#afd787"
+let last_move_dark_green = "#87af5f"
+
+let test_render_svg () =
+  let start = Render.svg Board.initial in
+  check "it is one SVG element"
+    (String.starts_with ~prefix:"<svg xmlns=\"http://www.w3.org/2000/svg\""
+       start
+    && String.ends_with ~suffix:"</svg>\n" start
+    && occurrences ~sub:"<svg" start = 1);
+  check_int "64 squares" ~expected:64
+    ~actual:(occurrences ~sub:"<g data-square=" start);
+  check "each square is named exactly once"
+    (List.for_all
+       (fun s ->
+         occurrences
+           ~sub:(Printf.sprintf "data-square=\"%s\"" (Square.to_string s))
+           start
+         = 1)
+       Square.all);
+  (* A glyph is class="piece"; the knight's camel is class="piece camel". *)
+  check_int "32 pieces at the start" ~expected:32
+    ~actual:(occurrences ~sub:"class=\"piece" start);
+  check_int "no pieces on an empty board" ~expected:0
+    ~actual:(occurrences ~sub:"class=\"piece" (Render.svg Board.empty));
+  check_int "the four knights are drawn as camels" ~expected:4
+    ~actual:(occurrences ~sub:"class=\"piece camel\"" start);
+  check "no knight glyph is drawn" (not (contains ~sub:"\u{265E}" start));
+  (* Every piece is drawn in the same style, none as a font glyph. *)
+  check "no piece is a text glyph"
+    (not (contains ~sub:"<text class=\"piece" start));
+  List.iter
+    (fun (name, count) ->
+      check_int
+        (Printf.sprintf "%d %ss at the start" count name)
+        ~expected:count
+        ~actual:(occurrences ~sub:("class=\"piece " ^ name ^ "\"") start))
+    [
+      ("pawn", 16); ("rook", 4); ("camel", 4); ("bishop", 4); ("queen", 2);
+      ("king", 2);
+    ];
+  check "white and black pieces share the outline color"
+    (contains ~sub:"stroke=\"#1c1c1c\"" (square_group start "e1")
+    && contains ~sub:"stroke=\"#1c1c1c\"" (square_group start "e8"));
+  check "a camel is on b1" (contains ~sub:"camel" (square_group start "b1"));
+  check "but it is still a knight to a screen reader"
+    (contains ~sub:"aria-label=\"b1, white knight\"" start);
+  check "a black camel is dark gray"
+    (contains ~sub:"fill=\"#444444\"" (square_group start "g8"));
+  check "a white camel is white"
+    (contains ~sub:"fill=\"#ffffff\"" (square_group start "g1"));
+  check "a square's label names its piece"
+    (contains ~sub:"aria-label=\"e1, white king\"" start);
+  check "an empty square's label is its name"
+    (contains ~sub:"aria-label=\"e4\"" start);
+  check_int "8 rank and 8 file labels" ~expected:16
+    ~actual:(occurrences ~sub:"class=\"label\"" start);
+  (* Where squares are drawn: the top-left square is at (20, 20). *)
+  check "from White, a8 is top left"
+    (contains ~sub:"x=\"20\" y=\"20\"" (square_tag start "a8"));
+  check "from White, h1 is bottom right"
+    (contains ~sub:"x=\"720\" y=\"720\"" (square_tag start "h1"));
+  let from_black = Render.svg ~perspective:Color.Black Board.initial in
+  check "from Black, h1 is top left"
+    (contains ~sub:"x=\"20\" y=\"20\"" (square_tag from_black "h1"));
+  check "from Black, a8 is bottom right"
+    (contains ~sub:"x=\"720\" y=\"720\"" (square_tag from_black "a8"));
+  (* Colors, shared with Fancy. *)
+  check "a1 is a dark square" (contains ~sub:dark (square_tag start "a1"));
+  check "h1 is a light square" (contains ~sub:light (square_tag start "h1"));
+  let with_highlights hs = Render.svg ~highlights:hs Board.initial in
+  (* Targets are dots or rings, not colors. *)
+  let marker = "class=\"target\"" in
+  let empty_target =
+    square_group (with_highlights [ (sq "e4", Render.Target) ]) "e4"
+  in
+  check "an empty target gets a dot"
+    (contains ~sub:"r=\"14\"" empty_target
+    && contains ~sub:marker empty_target);
+  check "and keeps its square's color" (contains ~sub:light empty_target);
+  let capture =
+    square_group (with_highlights [ (sq "e7", Render.Target) ]) "e7"
+  in
+  check "a piece that can be captured gets a ring"
+    (contains ~sub:"r=\"44\"" capture && contains ~sub:marker capture);
+  check "the ring is drawn under the piece"
+    (let index sub =
+       let n = String.length sub and len = String.length capture in
+       let rec go i =
+         if i + n > len then failwith ("test bug: no " ^ sub ^ " on e7")
+         else if String.sub capture i n = sub then i
+         else go (i + 1)
+       in
+       go 0
+     in
+     index marker < index "class=\"piece ");
+  check_int "one marker per target" ~expected:2
+    ~actual:
+      (occurrences ~sub:marker
+         (with_highlights
+            [ (sq "e4", Render.Target); (sq "e7", Render.Target) ]));
+  (* The last move is green, lighter on light squares. *)
+  let last =
+    with_highlights
+      [ (sq "g1", Render.Last_move); (sq "f3", Render.Last_move) ]
+  in
+  check "the last move on a dark square is dark green"
+    (contains ~sub:last_move_dark_green (square_tag last "g1"));
+  check "the last move on a light square is light green"
+    (contains ~sub:last_move_light_green (square_tag last "f3"));
+  check "a target on the last move shows both"
+    (let both =
+       square_group
+         (with_highlights
+            [ (sq "e4", Render.Last_move); (sq "e4", Render.Target) ])
+         "e4"
+     in
+     contains ~sub:last_move_light_green both && contains ~sub:marker both);
+  check "Check beats Last_move on the same square"
+    (contains ~sub:check_red
+       (square_tag
+          (with_highlights
+             [ (sq "e1", Render.Last_move); (sq "e1", Render.Check) ])
+          "e1"));
+  check "Selected beats Target on the same square"
+    (contains ~sub:selected_blue
+       (square_tag
+          (with_highlights
+             [ (sq "g1", Render.Target); (sq "g1", Render.Selected) ])
+          "g1"));
+  (* The selection frame. *)
+  let frame = "class=\"selected\"" in
+  check_int "no frame when nothing is selected" ~expected:0
+    ~actual:(occurrences ~sub:frame start);
+  let g1 = with_highlights [ (sq "g1", Render.Selected) ] in
+  check_int "one frame for one selected square" ~expected:1
+    ~actual:(occurrences ~sub:frame g1);
+  check "the frame is on the selected square"
+    (contains ~sub:frame (square_group g1 "g1"));
+  let king =
+    square_group
+      (with_highlights [ (sq "e1", Render.Check); (sq "e1", Render.Selected) ])
+      "e1"
+  in
+  check "a selected king in check keeps the red of Check"
+    (contains ~sub:check_red king);
+  check "and gets the frame too, so the selection shows"
+    (contains ~sub:frame king);
+  check "the frame is drawn under the piece, so the piece stays on top"
+    (let index sub =
+       let n = String.length sub and len = String.length king in
+       let rec go i =
+         if i + n > len then failwith ("test bug: no " ^ sub ^ " on e1")
+         else if String.sub king i n = sub then i
+         else go (i + 1)
+       in
+       go 0
+     in
+     index frame < index "class=\"piece ");
+  (* One piece on its own, for buttons. *)
+  let icon kind color = Render.piece_svg (Piece.make color kind) in
+  let knight = icon Piece.Knight Color.White in
+  check "piece_svg is one SVG element"
+    (String.starts_with ~prefix:"<svg" knight
+    && String.ends_with ~suffix:"</svg>" knight
+    && occurrences ~sub:"<svg" knight = 1);
+  check "piece_svg draws the knight as a camel"
+    (contains ~sub:"class=\"piece camel\"" knight);
+  check "piece_svg names the piece"
+    (contains ~sub:"aria-label=\"white knight\"" knight);
+  check "piece_svg draws a queen as the board does"
+    (contains ~sub:"class=\"piece queen\"" (icon Piece.Queen Color.Black));
+  check "a highlight changes only its own square"
+    (contains ~sub:light
+       (square_tag (with_highlights [ (sq "e4", Render.Target) ]) "h1"))
+
+(* ------------------------------------------------------------------ *)
 (* Notation: long algebraic                                            *)
 (* ------------------------------------------------------------------ *)
 
@@ -773,6 +999,7 @@ let suite =
          "render: plain" >:: (fun _ -> test_render_plain ());
          "render: fancy" >:: (fun _ -> test_render_fancy ());
          "render: highlights" >:: (fun _ -> test_render_highlights ());
+         "render: svg" >:: (fun _ -> test_render_svg ());
          "notation: long algebraic" >:: (fun _ -> test_notation_long_algebraic ());
          "notation: error messages" >:: (fun _ -> test_notation_errors ());
          "command: parsing" >:: (fun _ -> test_command_parse ());
