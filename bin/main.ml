@@ -6,7 +6,8 @@
     screen shows. See ARCHITECTURE.md.
 
     {v
-    chessOCaml [--plain] [--black] [--bot white|black] [--seed N] [--load FILE]
+    chessOCaml [--plain] [--black] [--bot white|black]
+               [--level easy|medium|hard] [--seed N] [--load FILE]
     v} *)
 
 open ChessOCaml
@@ -19,6 +20,7 @@ type options = {
   style : Render.style;
   perspective : Color.t option;
   bot : Color.t option;
+  level : Command.level option;
   seed : int option;
   load : string option;
 }
@@ -31,6 +33,7 @@ let read_options () =
   let plain = ref false in
   let black = ref false in
   let bot = ref None in
+  let level = ref None in
   let seed = ref None in
   let load = ref None in
   let spec =
@@ -46,6 +49,11 @@ let read_options () =
                   Some (if side = "white" then Color.White else Color.Black)
             ),
           " Let the computer play this side" );
+        ( "--level",
+          Arg.Symbol
+            ( [ "easy"; "medium"; "hard" ],
+              fun name -> level := Command.level_of_string name ),
+          " How well the computer plays (hard by default)" );
         ( "--seed",
           Arg.Int (fun n -> seed := Some n),
           "N Make the computer's moves the same on every run" );
@@ -61,6 +69,7 @@ let read_options () =
     style = (if !plain then Render.Plain else Render.Fancy);
     perspective = (if !black then Some Color.Black else None);
     bot = !bot;
+    level = !level;
     seed = !seed;
     load = !load;
   }
@@ -136,7 +145,7 @@ let () =
   let rng = Option.map (fun n -> Random.State.make [| n |]) options.seed in
   let s, reply =
     Session.create ~style:options.style ?perspective:options.perspective
-      ?bot:options.bot ?rng game
+      ?bot:options.bot ?level:options.level ?rng game
   in
   print_endline "Type a move such as e2e4, or help for the commands.";
   print_messages reply;

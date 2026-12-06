@@ -42,6 +42,7 @@ val create :
   ?style:Render.style ->
   ?perspective:Color.t ->
   ?bot:Color.t ->
+  ?level:Command.level ->
   ?rng:Random.State.t ->
   Game.t ->
   t * reply
@@ -49,6 +50,10 @@ val create :
 
     - [style] is how the board is drawn, [Fancy] by default.
     - [bot] is the side the computer plays; by default it plays neither.
+    - [level] is how well it plays, [Hard] by default: [Easy] plays any
+      legal move, [Medium] takes the most material it can, and [Hard] also
+      keeps its own pieces safe (Bot's [Random], [Greedy_capture] and
+      [Avoid_threats] strategies).
     - [perspective] is the side shown at the bottom of the board. By default
       it is the human's side: [Black] when the computer plays [White], and
       [White] otherwise.
@@ -75,6 +80,8 @@ val step : t -> Command.t -> t * reply
     - [Flip] and [Style] change how the board is shown.
     - [Bot side] makes the computer play [side] and turns the board so the
       human's side is at the bottom; [Bot None] stops it.
+    - [Level level] sets how well the computer plays, from the next move it
+      makes.
     - [New] starts a new game, keeping the settings.
     - [Fen] shows the current position in FEN, and [Help] the commands.
     - [Save], [Load] and [Quit] change nothing and return the matching
@@ -99,6 +106,9 @@ val perspective : t -> Color.t
 
 val bot : t -> Color.t option
 (** [bot s] is the side the computer plays, if any. *)
+
+val level : t -> Command.level
+(** [level s] is how well the computer plays. *)
 
 val selected : t -> Square.t option
 (** [selected s] is the square chosen with ["moves e2"], if it is still

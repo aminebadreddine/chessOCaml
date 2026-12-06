@@ -11,6 +11,7 @@ type t = {
   style : Render.style;
   perspective : Color.t;
   bot : Color.t option;
+  level : Command.level;
   selected : Square.t option;
   rng : Random.State.t;
       (** never advanced in place: see [settle], which works on a copy *)
@@ -83,6 +84,17 @@ let computer_to_move s =
   | Some color -> Color.equal color (Game.turn s.game) && not (is_over s)
   | None -> false
 
+(* What each level means, using the strategies Bot offers. *)
+let strategy : Command.level -> Bot.strategy = function
+  | Easy -> Bot.Random
+  | Medium -> Bot.Greedy_capture
+  | Hard -> Bot.Avoid_threats
+
+let level_description : Command.level -> string = function
+  | Easy -> "easy level: it plays any legal move"
+  | Medium -> "medium level: it takes the most material it can"
+  | Hard -> "hard level: it takes material and keeps its pieces safe"
+
 (* [settle s] lets the computer move until it is not its turn, which is at
    most once, since it plays one side. Every function that can make it the
    computer's turn ends here; that is what keeps the invariant in the .mli.
@@ -98,7 +110,7 @@ let rec settle s =
   if not (computer_to_move s) then (s, nothing)
   else
     let rng = Random.State.copy s.rng in
-    match Bot.choose ~rng s.game with
+    match Bot.choose ~strategy:(strategy s.level) ~rng s.game with
     | None -> (s, nothing) (* no legal moves: the game is over *)
     | Some move ->
         let mover = Game.turn s.game in
@@ -220,6 +232,10 @@ let set_bot s = function
             ] )
         settle
 
+let set_level s level =
+  ( { s with level },
+    say [ "The computer now plays at " ^ level_description level ^ "." ] )
+
 let new_game s =
   followed_by ({ s with game = Engine.new_game () }, say [ "New game." ]) settle
 
@@ -239,7 +255,8 @@ let show_help s =
 (* Public                                                              *)
 (* ------------------------------------------------------------------ *)
 
-let create ?(style = Render.Fancy) ?perspective ?bot ?rng game =
+let create ?(style = Render.Fancy) ?perspective ?bot ?(level = Command.Hard)
+    ?rng game =
   let perspective =
     match (perspective, bot) with
     | Some p, _ -> p
@@ -252,7 +269,7 @@ let create ?(style = Render.Fancy) ?perspective ?bot ?rng game =
     | Some rng -> Random.State.copy rng
     | None -> Random.State.make_self_init ()
   in
-  settle { game; style; perspective; bot; selected = None; rng }
+  settle { game; style; perspective; bot; level; selected = None; rng }
 
 let step s command =
   (* The selection lasts until the next command, unless that command only
@@ -266,6 +283,7 @@ let step s command =
   | Flip -> flip s
   | Style -> switch_style s
   | Bot computer -> set_bot cleared computer
+  | Level level -> set_level cleared level
   | New -> new_game cleared
   | Fen -> show_fen cleared
   | Help -> show_help cleared
@@ -283,4 +301,5 @@ let game s = s.game
 let style s = s.style
 let perspective s = s.perspective
 let bot s = s.bot
+let level s = s.level
 let selected s = s.selected

@@ -636,6 +636,9 @@ let every_command =
       Bot (Some Color.White);
       Bot (Some Color.Black);
       Bot None;
+      Level Easy;
+      Level Medium;
+      Level Hard;
       Save default_save_file;
       Save "my game.chess";
       Load "my game.chess";
@@ -668,6 +671,8 @@ let test_command_parse () =
   check_command "bot white" "bot white" ~expected:"Ok bot white";
   check_command "bot black, mixed case" "Bot Black" ~expected:"Ok bot black";
   check_command "bot off" "bot off" ~expected:"Ok bot off";
+  check_command "level easy" "level easy" ~expected:"Ok level easy";
+  check_command "a level in upper case" "Level HARD" ~expected:"Ok level hard";
   (* save and load *)
   check_command "save with no file uses the default" "save"
     ~expected:("Ok save " ^ Command.default_save_file);
@@ -702,7 +707,11 @@ let test_command_errors () =
   check_error "bot needs a side" "bot" ~mentions:[ "white"; "black"; "off" ];
   check_error "bot needs a real side" "bot green"
     ~mentions:[ "white"; "black"; "off" ];
-  check_error "load needs a file" "load" ~mentions:[ "load"; "file" ]
+  check_error "load needs a file" "load" ~mentions:[ "load"; "file" ];
+  check_error "level needs a level" "level"
+    ~mentions:[ "easy"; "medium"; "hard" ];
+  check_error "level needs a real level" "level extreme"
+    ~mentions:[ "easy"; "medium"; "hard" ]
 
 let test_command_help () =
   let first_word c =
@@ -887,6 +896,41 @@ let test_session_moves_list () =
   check "no moves to list once the game is over"
     (said ~sub:"The game is over" messages)
 
+(* Black to move, and Black's queen can take White's undefended queen. *)
+let free_queen =
+  Game.of_position (position_of_fen "3qk3/8/8/8/3Q4/8/8/4K3 b - - 0 1")
+
+let test_session_level () =
+  check "hard is the default"
+    (Session.level (new_session ()) = Command.Hard);
+  let s, messages, _ = run (new_session ()) [ "level easy" ] in
+  check "level sets it" (Session.level s = Command.Easy);
+  check "and says what it means" (said ~sub:"any legal move" messages);
+  let s, _, _ = run s [ "e2e4"; "new" ] in
+  check "new keeps the level" (Session.level s = Command.Easy);
+  check "create takes a level"
+    (Session.level
+       (fst (Session.create ~level:Command.Medium (Game.create ())))
+    = Command.Medium);
+  (* The level changes what the computer plays. Turning it on with Black to
+     move makes it move at once. *)
+  let first_move level seed =
+    let s, _ =
+      Session.create ~bot:Color.Black ~level
+        ~rng:(Random.State.make [| seed |])
+        free_queen
+    in
+    played s
+  in
+  check "medium always takes the free queen"
+    (List.for_all
+       (fun seed -> first_move Command.Medium seed = "d8d4")
+       (List.init 10 Fun.id));
+  check "easy plays any legal move, so not always the capture"
+    (List.exists
+       (fun seed -> first_move Command.Easy seed <> "d8d4")
+       (List.init 10 Fun.id))
+
 let test_session_settings () =
   let s = new_session () in
   check "the board starts from White's side"
@@ -1009,6 +1053,7 @@ let suite =
          "session: undo" >:: (fun _ -> test_session_undo ());
          "session: the computer" >:: (fun _ -> test_session_bot ());
          "session: listing moves" >:: (fun _ -> test_session_moves_list ());
+         "session: level" >:: (fun _ -> test_session_level ());
          "session: settings" >:: (fun _ -> test_session_settings ());
          "session: actions" >:: (fun _ -> test_session_actions ());
          "view" >:: (fun _ -> test_view ());

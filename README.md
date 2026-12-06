@@ -27,6 +27,7 @@ a letter for a promotion, such as `e7e8q`. Castling is the king's move
 | `undo` | take back the last move (and the computer's reply) |
 | `flip`, `style` | turn the board around; switch between plain and fancy drawing |
 | `bot white`, `bot black`, `bot off` | let the computer play a side, or stop it |
+| `level easy`, `level medium`, `level hard` | how well the computer plays: any legal move; the most material; material while keeping its pieces safe (the default) |
 | `save [file]`, `load file` | save the game (to `game.chess` by default), or load one |
 | `new`, `fen`, `help`, `quit` | new game; show the position in FEN; list the commands; leave |
 
@@ -37,6 +38,7 @@ Options go after `--`, as in `dune exec chessOCaml -- --bot black`:
 | `--plain` | draw without color or Unicode, for terminals that lack them |
 | `--black` | show the board from Black's side |
 | `--bot white\|black` | let the computer play that side |
+| `--level easy\|medium\|hard` | how well the computer plays (hard by default) |
 | `--seed N` | make the computer play the same moves on every run |
 | `--load FILE` | start from a saved game |
 

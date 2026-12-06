@@ -13,6 +13,20 @@
     The command names, their arguments and their help text come from a single
     table inside this module, so {!parse} and {!help} cannot disagree. *)
 
+(** How well the computer plays. Command only names the levels; {!Session}
+    decides what each one means. *)
+type level =
+  | Easy
+  | Medium
+  | Hard
+
+val level_to_string : level -> string
+(** [level_to_string l] is ["easy"], ["medium"] or ["hard"]. *)
+
+val level_of_string : string -> level option
+(** [level_of_string s] is the level [s] names, in either case. Inverse of
+    {!level_to_string}. *)
+
 (** A request from the player. *)
 type t =
   | Move of string
@@ -25,6 +39,7 @@ type t =
   | Style  (** switch between plain and fancy drawing *)
   | Bot of Color.t option
       (** let the computer play a side, or [None] to stop it playing *)
+  | Level of level  (** how well the computer plays *)
   | Save of string
       (** save the game to a file; {!parse} fills in {!default_save_file}
           when none is given *)
