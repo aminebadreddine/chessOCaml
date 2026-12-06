@@ -61,27 +61,31 @@ let of_string text =
           replay (Game.of_position start) 1
             (List.concat_map words move_lines))
 
+(* One handler for the whole operation rather than one per step. Writing and
+   closing can in principle fail, but only on something like a full disk,
+   which no test can produce, so a separate arm for each left branches that
+   could never run. The explicit [flush] keeps a write error reportable:
+   without it the failure would surface in [close_out] inside [finally],
+   where it cannot be returned. *)
 let save path game =
-  match open_out path with
+  match
+    let channel = open_out path in
+    Fun.protect
+      ~finally:(fun () -> close_out_noerr channel)
+      (fun () ->
+        output_string channel (to_string game);
+        flush channel)
+  with
+  | () -> Ok ()
   | exception Sys_error reason -> Error reason
-  | channel -> (
-      match output_string channel (to_string game) with
-      | exception Sys_error reason ->
-          close_out_noerr channel;
-          Error reason
-      | () -> (
-          match close_out channel with
-          | exception Sys_error reason -> Error reason
-          | () -> Ok ()))
 
 let load path =
-  match open_in_bin path with
+  match
+    let channel = open_in_bin path in
+    Fun.protect
+      ~finally:(fun () -> close_in_noerr channel)
+      (fun () -> really_input_string channel (in_channel_length channel))
+  with
+  | text -> of_string text
   | exception Sys_error reason -> Error reason
-  | channel -> (
-      match really_input_string channel (in_channel_length channel) with
-      | exception (Sys_error _ | End_of_file) ->
-          close_in_noerr channel;
-          Error ("could not read " ^ path)
-      | text ->
-          close_in_noerr channel;
-          of_string text)
+  | exception End_of_file -> Error ("could not read " ^ path)

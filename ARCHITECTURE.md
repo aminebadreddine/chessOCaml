@@ -17,8 +17,8 @@ before you write anything.
 ```
   bin/main.ml          reads stdin, prints, sets the exit code
   ─────────────────────────────────────────────────────────── the shell
+  View                 what a session should look like on screen
   Session              one game being played: the game, the settings
-  View                 what that session should look like on screen
   ─────────────────────────────────────────────────────────── playing
   Command              what a typed line asks for      ("undo", "save x")
   Notation             text  ->  a move                ("e2e4")
@@ -31,10 +31,10 @@ before you write anything.
   Rules                legality, check, checkmate, stalemate, draws
   Movegen              how each piece moves; what attacks what
   ─────────────────────────────────────────────────────────── the engine
+  Fen                  a position  <->  one line of text
   Game                 a position plus every position before it
   Position             board + turn + castling rights + en passant + clocks
   Board                which piece sits on which of the 64 squares
-  Fen                  a position  <->  one line of text
   ─────────────────────────────────────────────────────────── the state
   Move      Castling      Status
   Square    Piece         Color

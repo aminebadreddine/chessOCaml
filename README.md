@@ -120,10 +120,11 @@ moves offered are *sound*; a move that is never generated breaks none of
 them. Chess is symmetric under flipping the board top to bottom and swapping
 colors, so a position and its mirror must have the same number of legal
 moves — and any rule implemented for one color but not the other breaks it
-at once. We verified this by deliberately reintroducing a real bug we had
-(Black's en passant capture was not generated for two weeks while every
-example-based test passed except perft): the mirror property fails on it and
-shrinks to a 26-move counterexample.
+at once. We verified it by deliberately reintroducing a bug into the finished
+generator: delete the call that produces Black's en passant captures, and the
+mirror property fails and shrinks to a 26-move counterexample. Perft catches
+it too, but the hand-written castling and en passant tests do not, and neither
+do the other seven properties.
 
 Properties are checked at every position a generated game passed through,
 not only the last one. Checking only the final position samples one position
@@ -141,8 +142,20 @@ through attacked squares, en passant and promotion.
 
 ### Coverage
 
+Coverage uses [bisect_ppx](https://github.com/aantron/bisect_ppx)
+(`opam install bisect_ppx`). Instrumentation is only switched on by the flag,
+so a plain `dune test` does not need it installed.
+
 ```
-dune test --instrument-with bisect_ppx --force
-bisect-ppx-report html && open _coverage/index.html
+rm -rf _coverage && mkdir _coverage
+BISECT_FILE=$PWD/_coverage/bisect dune test --force --instrument-with bisect_ppx
+bisect-ppx-report html --coverage-path _coverage -o _coverage/html
+bisect-ppx-report summary --coverage-path _coverage --per-file
+open _coverage/html/index.html   # uncovered lines are red
 ```
+
+`BISECT_FILE` is needed because the tests run inside `_build`, where the
+report would not find the coverage files. A module no test links against does
+not appear in the report at all, so a missing file means untested, not fully
+covered.
 

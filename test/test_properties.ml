@@ -4,8 +4,9 @@
     to write down. These check statements that must hold for {b every}
     position, over positions QCheck generates. That is the difference that
     matters in a chess engine: the rules that break are the ones nobody
-    thought to write a case for. Black's en passant capture was missing from
-    move generation for two weeks while every hand-written test passed.
+    thought to write a case for. Delete the call that generates Black's en
+    passant captures and the mirror property below fails, while the
+    hand-written castling and en passant tests still pass.
 
     {b The generator.} There is no sensible way to generate a legal chess
     position directly: almost every arrangement of pieces is unreachable. So

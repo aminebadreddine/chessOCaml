@@ -19,7 +19,6 @@ let check_int name ~expected ~actual =
 (* For the cases a [check] cannot express, such as an unexpected constructor. *)
 let fail name detail = assert_failure (name ^ ": " ^ detail)
 
-let checks = ref 0
 
 let mv text =
   match Move.of_string text with
@@ -95,8 +94,7 @@ let test_persist _ =
 
   (* Corrupt files are rejected, and the message says where. *)
   let rejects name text =
-    incr checks;
-    match Persist.of_string text with
+      match Persist.of_string text with
     | Ok _ -> fail name "it loaded, but should not have"
     | Error _ -> ()
   in
@@ -131,7 +129,7 @@ let test_persist _ =
   (try Sys.remove path with Sys_error _ -> ());
   (match Persist.load (Filename.concat path "nope") with
   | Ok _ -> fail "loading a missing file" "it succeeded"
-  | Error _ -> incr checks);
+  | Error _ -> ());
 
   ()
 
