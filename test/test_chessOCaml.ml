@@ -1,52 +1,39 @@
-(** Test suite for the chess engine foundation.
+(** Test suite for the chess engine.
 
-    No external test library, so a fresh clone runs [dune test] with nothing
-    installed. If the team later adds OUnit2, the checks below translate
-    directly; the harness is the only part that changes.
+    Written with OUnit2. Each entry in {!tests} at the bottom is one OUnit2
+    test case, and every one of them must stay green: a red check here means
+    someone has broken something the rest of the project depends on.
 
-    Two groups. The {b foundation} group covers what is implemented and must
-    stay green: anyone whose change turns one of these red has broken
-    something someone else depends on. The {b staged} group is for tests
-    written ahead of the feature they describe; those failures are a to-do
-    list rather than a broken build, so they do not fail [dune test]. It is
-    empty at the moment. Add to it when writing tests before the code, and
-    move each one into the foundation list as its feature lands. *)
+    Property-based tests over generated positions live in
+    [test_properties.ml]; the interface and save format have their own
+    files. *)
 
+open OUnit2
 open ChessOCaml
 
 (* ------------------------------------------------------------------ *)
 (* Harness                                                             *)
 (* ------------------------------------------------------------------ *)
 
-let foundation_failures = ref 0
-let staged_failures = ref 0
-let checks = ref 0
-let group = ref `Foundation
+(* The project's check helpers, written on top of OUnit2 so the tests below
+   read as before while OUnit2 does the running and reporting. Each named
+   section in the suite at the bottom becomes one OUnit2 test case; a failing
+   check aborts that section and OUnit2 names it in the report. *)
 
-let fail name detail =
-  (match !group with
-  | `Foundation -> incr foundation_failures
-  | `Staged -> incr staged_failures);
-  Printf.printf "  FAIL  %s\n        %s\n" name detail
+let check name condition = assert_bool name condition
 
-let check name condition =
-  incr checks;
-  if not condition then fail name "expected this to hold"
-
-(* Comparing by printed form keeps failures readable without a pretty-printer
-   for every type. *)
 let check_string name ~expected ~actual =
-  incr checks;
-  if expected <> actual then
-    fail name (Printf.sprintf "expected %S but got %S" expected actual)
+  assert_equal ~msg:name ~printer:(Printf.sprintf "%S") expected actual
 
 let check_int name ~expected ~actual =
-  incr checks;
-  if expected <> actual then
-    fail name (Printf.sprintf "expected %d but got %d" expected actual)
+  assert_equal ~msg:name ~printer:string_of_int expected actual
 
-let section name =
-  Printf.printf "%s\n" name
+(* For the cases a [check] cannot express, such as an unexpected constructor. *)
+let fail name detail = assert_failure (name ^ ": " ^ detail)
+
+(* Section headings were the old runner's; OUnit2 reports names itself. *)
+let section (_ : string) = ()
+
 
 (* Parsing helpers. A test that names a bad square is a broken test, so these
    raise rather than returning an option. *)
@@ -83,6 +70,13 @@ let test_squares () =
   check_int "a1 is index 0" ~expected:0 ~actual:(Square.to_index (sq "a1"));
   check_int "h8 is index 63" ~expected:63 ~actual:(Square.to_index (sq "h8"));
   check "there are 64 squares" (List.length Square.all = 64);
+  check "index -1 is not a square" (Square.of_index (-1) = None);
+  check "index 64 is not a square" (Square.of_index 64 = None);
+  check "index 0 is a square" (Square.of_index 0 <> None);
+  check "index 63 is a square" (Square.of_index 63 <> None);
+  check "make rejects a file off the board"
+    (Square.make ~file:8 ~rank:0 = None);
+  check "make rejects a negative rank" (Square.make ~file:0 ~rank:(-1) = None);
   check "j9 is not a square" (Square.of_string "j9" = None);
   check "a short string is not a square" (Square.of_string "e" = None);
   check "shifting off the a-file fails"
@@ -128,6 +122,8 @@ let test_moves () =
   check "promoting to a king is not a move" (Move.of_string "e7e8k" = None);
   check "promoting to a pawn is not a move" (Move.of_string "e7e8p" = None);
   check "a three-character move is not a move" (Move.of_string "e2e" = None);
+  check "four junk characters are not a move" (Move.of_string "zzzz" = None);
+  check "a bad destination is not a move" (Move.of_string "e2z9" = None);
   check "moves compare by value" (Move.equal (mv "e2e4") (mv "e2e4"));
   check "compare agrees with equal" (Move.compare (mv "e2e4") (mv "e2e4") = 0);
   check "compare orders by origin first"
@@ -165,7 +161,18 @@ let test_castling_rights () =
   (match Castling.of_string "-" with
   | Some c -> check "a dash parses" (Castling.equal c Castling.none)
   | None -> fail "a dash parses" "returned None");
-  check "junk does not parse" (Castling.of_string "Kx" = None)
+  check "junk does not parse" (Castling.of_string "Kx" = None);
+  check "an empty castling field does not parse" (Castling.of_string "" = None);
+  check "granting a right twice changes nothing"
+    (Castling.equal
+       (Castling.add
+          (Castling.add Castling.none Color.White Castling.Kingside)
+          Color.White Castling.Kingside)
+       (Castling.add Castling.none Color.White Castling.Kingside));
+  check "withdrawing an absent right changes nothing"
+    (Castling.equal
+       (Castling.remove Castling.none Color.Black Castling.Queenside)
+       Castling.none)
 
 (* ------------------------------------------------------------------ *)
 (* Foundation: the board                                               *)
@@ -1277,17 +1284,17 @@ let check_perft name fen expected =
 let test_perft_start () =
   section "perft: start position";
   check_perft "start" "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-    [ 20; 400; 8902 ]
+    [ 20; 400; 8902; 197281 ]
 
-(* these four need castling and en passant generation in Movegen. numbers
-   are the published ones (chessprogramming.org perft results), not ours *)
+(* numbers are the published ones (chessprogramming.org perft results), not
+   ours, so a single wrong rule anywhere changes a total *)
 let test_perft_special () =
   section "perft: tricky positions";
   check_perft "kiwipete"
     "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
     [ 48; 2039; 97862 ];
   check_perft "en passant" "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1"
-    [ 14; 191; 2812 ];
+    [ 14; 191; 2812; 43238 ];
   check_perft "promotions"
     "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1"
     [ 6; 264; 9467 ];
@@ -1492,12 +1499,7 @@ let test_bot_full_games () =
 (* Runner                                                              *)
 (* ------------------------------------------------------------------ *)
 
-let run_guarded name f =
-  try f () with
-  | Failure m -> fail name ("raised Failure: " ^ m)
-  | Invalid_argument m -> fail name ("raised Invalid_argument: " ^ m)
-
-let foundation_tests =
+let tests =
   [
     ("squares", test_squares);
     ("pieces", test_pieces);
@@ -1523,34 +1525,11 @@ let foundation_tests =
     ("game accessors", test_game_accessors);
     ("insufficient material: bishop", test_insufficient_bishop);
     ("bot: full games", test_bot_full_games);
-  ]
-
-(* Tests written before the code they describe. Their failures are a to-do
-   list, not a broken build. *)
-let staged_tests : (string * (unit -> unit)) list =
-  [
     ("rules: castling and en passant", test_rules_special);
     ("perft: tricky positions", test_perft_special);
   ]
 
-let () =
-  print_endline "=== foundation ===";
-  group := `Foundation;
-  List.iter (fun (name, f) -> run_guarded name f) foundation_tests;
+let suite =
+  "chessOCaml" >::: List.map (fun (name, f) -> name >:: fun _ -> f ()) tests
 
-  if staged_tests <> [] then (
-    print_endline "\n=== staged features (not implemented yet) ===";
-    group := `Staged;
-    List.iter (fun (name, f) -> run_guarded name f) staged_tests);
-
-  Printf.printf "\n%d checks, %d foundation failures, %d staged failures\n"
-    !checks !foundation_failures !staged_failures;
-
-  if !foundation_failures > 0 then (
-    print_endline "FOUNDATION BROKEN: something everyone depends on is wrong.";
-    exit 1)
-  else if !staged_failures > 0 then
-    Printf.printf
-      "Foundation is green. %d staged checks are waiting on their features.\n"
-      !staged_failures
-  else print_endline "All green."
+let () = run_test_tt_main suite
