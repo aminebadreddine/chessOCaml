@@ -1,125 +1,140 @@
 # Architecture
 
-Read this before writing code. It is short on purpose.
+How this project is put together, and where your code goes. Read it once
+before you write anything.
 
-## The one rule
+## Start here
 
-**Dependencies point downward only.** A module may use anything below it in
-this list and nothing above it. If you find yourself needing something from
-above, that is a sign the thing belongs lower down — say so in the group chat
-rather than adding an upward edge, because a cycle in OCaml is a compile error,
-not a style problem, and untangling one late costs a day.
+1. **Dependencies point downward only.** Use anything below you on the map.
+   Never reach up.
+2. **The `.mli` is the contract.** It is what your teammates read. Write it
+   first.
+3. **Nothing in `lib` prints or exits.** Library code returns values. Only
+   `bin/main.ml` touches the terminal.
+
+## The map
 
 ```
-                      bin/main.ml            terminal: args, printing, exit code
-                           |
-                     View, Session           a game at the prompt, as values
-                           |
-                        Command              what a line of input asks for
-                           |
-    +----------+-----------+-----------+-----------+
-    |          |                       |           |
-  Engine    Notation                  Bot       Persist     checked entry points
-    |          |                       |           |
-    +----------+-----------+-----------+-----------+
-                           |
-                         Rules          legality, check, checkmate, draws
-                           |
-                        Movegen         how pieces move; attack detection
-                           |
-                         Game           position + history; undo; repetition
-                           |
-                       Position         board + turn + rights + ep + clocks
-                           |
-                         Board          64 squares, nothing else
-                           |
-            Move     Castling     Status      Render
-                           |
-             Square      Piece      Color      plain values
+  bin/main.ml          reads stdin, prints, sets the exit code
+  ─────────────────────────────────────────────────────────── the shell
+  View                 what a session should look like on screen
+  Session              one game being played: the game, the settings
+  ─────────────────────────────────────────────────────────── playing
+  Command              what a typed line asks for      ("undo", "save x")
+  Notation             text  ->  a move                ("e2e4")
+  Render               a board  ->  text to display
+  Persist              a game  <->  a save file
+  Bot                  a position  ->  the computer's move
+  ─────────────────────────────────────────────────────────── talking
+  Engine               the checked front door: play, undo, status
+  ─────────────────────────────────────────────────────────── the rules
+  Rules                legality, check, checkmate, stalemate, draws
+  Movegen              how each piece moves; what attacks what
+  ─────────────────────────────────────────────────────────── the engine
+  Fen                  a position  <->  one line of text
+  Game                 a position plus every position before it
+  Position             board + turn + castling rights + en passant + clocks
+  Board                which piece sits on which of the 64 squares
+  ─────────────────────────────────────────────────────────── the state
+  Move      Castling      Status
+  Square    Piece         Color
+  ─────────────────────────────────────────────────────────── plain values
 ```
 
-## Why the layers fall this way
+If you need something from a layer above you, the thing you need probably
+belongs lower down. Say so in the group chat rather than adding an upward
+edge: a cycle in OCaml is a compile error, not a style complaint, and
+untangling one late costs a day.
 
-The awkward fact about chess is that **legality is defined in terms of playing
-a move**: a move is legal when, after you play it, your own king is not
-attacked. So whatever plays a move cannot be the thing that checks legality, or
-the two call each other forever.
+## Where does my code go?
 
-The split that resolves it:
+| You want to... | Change |
+|---|---|
+| add a command the player can type | `Command`, then `Session` |
+| change what the board looks like | `Render` |
+| accept a new way of writing a move | `Notation` |
+| change what the screen shows around the board | `View` |
+| make the computer play better | `Bot` |
+| change the save file format | `Persist` |
+| fix a piece moving wrongly | `Movegen` |
+| fix check, mate, stalemate or a draw | `Rules` |
+| add a chess rule that changes the board | `Position` |
+| add something a position must remember | `Position`, then `Fen` |
 
-- `Position.apply_unchecked` plays *any* move, legal or not. It is named that
-  way so nobody calls it by accident.
-- `Movegen` produces *pseudo-legal* moves: correct by the movement rules,
-  ignoring check.
-- `Rules` plays each pseudo-legal move and discards the ones leaving its own
-  king attacked. That is where "legal" first exists.
-- `Engine` is the checked front door. **Code outside `lib` calls `Engine`, not
-  `Position`.**
+## The one tricky part
 
-This is slower than tracking pins directly, and obviously correct. For a
-four-week project that is the right trade.
+Chess has an awkward circularity: **a move is legal if, after you play it,
+your own king is not under attack.** So whatever *plays* a move cannot also be
+what *checks* it, or the two call each other forever.
 
-## What each module may know
+We break the loop in three steps:
 
-| Module | Knows | Must not know |
-|---|---|---|
-| `Color`, `Piece`, `Square` | plain values | anything else |
-| `Board` | where pieces sit | whose turn it is, how pieces move |
-| `Move` | from, to, promotion | whether it is a capture or castle |
-| `Position` | board + turn + rights + en passant + clocks | which moves are legal |
-| `Game` | a position and every position before it | its own status |
-| `Movegen` | how pieces move, what attacks what | check, legality |
-| `Rules` | legality, check, mate, draws | rendering, input |
-| `Engine` | all of the above | terminal, files |
-| `Render`, `Notation`, `Persist`, `Bot` | the engine's public interface | each other |
-| `Command` | the words a player types: command names, squares, colors | the board, the position, which moves are legal |
-| `Session` | a game being played: the game, the view settings, the computer's side | the terminal, files, what the screen looks like |
-| `View` | how a session is drawn: highlights, the status line | input, files |
+1. `Position.apply_unchecked` plays **any** move, legal or not. The name is a
+   warning — it does no checking at all.
+2. `Movegen` lists **pseudo-legal** moves: correct for how the piece moves,
+   ignoring whether the king ends up in check.
+3. `Rules` plays each pseudo-legal move and throws away the ones that leave
+   its own king attacked. *This* is where "legal" first exists.
 
-Two consequences worth stating outright:
+`Engine` then wraps that up as the safe front door. **Outside `lib`, call
+`Engine`, never `Position`.**
 
-- **`Move` carries no capture or castle flag.** A player typing `e2e4`, a
-  parser, and the bot all build moves without consulting the board; what the
-  move *does* is worked out by `Position.apply_unchecked` from the position.
-  One move type for the whole team, instead of a variant only `Movegen` could
-  construct.
-- **`Game` does not know its own `Status`.** Working that out needs `Rules`,
-  which is above it. Ask `Engine.status`.
+Checking legality by playing every move is slower than tracking pinned pieces
+directly. It is also obviously correct, which is the better trade here.
 
-## Conventions
+## Two decisions worth knowing
 
-- **Everything is immutable.** Every function returns a new value; no function
-  mutates its argument. `Board` is an array internally and copies on every
-  write — that invariant is stated in `board.ml` and must not be broken, or two
-  "different" positions will share storage and the history will silently
-  corrupt.
-- **Undo is free.** The old value was never destroyed, so there is no un-move
-  logic to write. Do not add any.
-- **Every module in `lib` has a `.mli`.** The `.mli` is the contract; it is
-  what everyone else reads. Write the OCamldoc comment before the code.
-- **Nothing in `lib` prints or exits.** Library code returns values or
-  `result`. Only `bin/main.ml` does I/O, with the single exception of
-  `Persist`, which reads and writes save files. Same split as A1. `Session`
-  keeps to this by returning what it cannot do itself (save, load, quit) as
-  actions in its reply, which `bin/main.ml` carries out.
-- **If you change an `.mli` someone else uses, say so in the group chat
-  immediately.** That is the team contract, and it is the only coordination
-  cost this design has.
+**A move does not know what it does.** `Move.t` is only `{ from; to_;
+promotion }` — no capture flag, no castle flag. That is deliberate: a player
+typing `e2e4`, the parser, and the bot can all build a move without looking at
+the board. What the move actually *does* is worked out by
+`Position.apply_unchecked` from the position it is played in. One move type for
+everyone, instead of a variant only `Movegen` could construct.
 
-## Adding a feature
+**A game does not know whether it is over.** `Game` holds the position and the
+history, but working out checkmate needs `Rules`, which sits above it. Ask
+`Engine.status`.
 
-The special rules are carved out so that each one is a small function nobody
-else has to know about. En passant, promotion, and castling are five helpers
-at the bottom of `position.ml`, each returning its input unchanged when the
-move is not the kind it cares about. `apply_unchecked` calls them in order and
-never had to change as they were filled in; it still reads as a list of steps
-rather than a nest of conditionals.
+## House rules
 
-Keep that shape. When a rule needs adding, write a helper with the same
-signature pattern — takes what it needs, returns its input untouched if the
-move is not its business — and add one line to `apply_unchecked`. Do not grow
-the conditionals inside it.
+**Everything is immutable.** Every function returns a new value and leaves its
+argument alone. `Board` uses an array inside and copies on every write. Do not
+break that: if two "different" positions ever share one array, the game history
+corrupts silently, and undo appears to work while being wrong.
 
-Write the test first. The suite has a staged group, currently empty, for tests
-written ahead of their feature: those failures are a to-do list and do not fail
-`dune test`. Move each one into the foundation list as its feature lands.
+**Undo is free.** The old value was never destroyed, so there is no un-move
+logic. Do not write any.
+
+**Every module in `lib` has an `.mli`.** No exceptions.
+
+**Only `bin/main.ml` does I/O** — plus `Persist`, which reads and writes save
+files. `Session` keeps to this by *returning* the things it cannot do itself
+(save, load, quit) as actions, which `bin/main.ml` then carries out. That is
+why a whole game can be tested without a terminal.
+
+**Changing an `.mli` someone else uses? Say so in the group chat immediately.**
+That is the only coordination this design asks of you.
+
+## Adding a chess rule
+
+Look at the bottom of `position.ml`. En passant, promotion and castling are
+five small helpers, and each one returns its input unchanged when the move
+isn't the kind it cares about:
+
+```ocaml
+let promote board piece move =
+  match move.Move.promotion with
+  | None -> board                      (* not my business *)
+  | Some kind -> ...                   (* mine: do the work *)
+```
+
+`apply_unchecked` calls them in order, so it reads as a list of steps rather
+than a nest of conditionals. It never had to change as the rules were filled
+in one by one.
+
+Keep that shape. A new rule is a new helper plus one line in
+`apply_unchecked` — not another branch inside it.
+
+**Write the test first.** `test_chessOCaml.ml` for engine behaviour,
+`test_properties.ml` if the rule is something that should hold for *every*
+position.
