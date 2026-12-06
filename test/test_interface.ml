@@ -981,6 +981,98 @@ let test_session_actions () =
   check_int "after a load the computer moves if it is its turn" ~expected:2
     ~actual:(Game.ply (Session.game s))
 
+let test_view_move_list () =
+  let lines s = String.concat " | " (View.move_list s) in
+  check_string "no moves, no lines" ~expected:""
+    ~actual:(lines (new_session ()));
+  let s, _, _ = run (new_session ()) [ "e2e4" ] in
+  check_string "White's first move" ~expected:"1. e2e4" ~actual:(lines s);
+  let s, _, _ = run (new_session ()) [ "e2e4"; "e7e5"; "g1f3" ] in
+  check_string "a line per move number" ~expected:"1. e2e4 e7e5 | 2. g1f3"
+    ~actual:(lines s);
+  let s, _, _ = run s [ "undo" ] in
+  check_string "undo takes the move off the list" ~expected:"1. e2e4 e7e5"
+    ~actual:(lines s);
+  (* A game loaded at move 5 with Black to move. *)
+  let black_first =
+    new_session
+      ~game:
+        (Game.of_position
+           (position_of_fen
+              "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 5"))
+      ()
+  in
+  let s, _, _ = run black_first [ "e7e5"; "g1f3"; "b8c6" ] in
+  check_string "a game starting with Black is numbered from its move"
+    ~expected:"5... e7e5 | 6. g1f3 b8c6" ~actual:(lines s)
+
+(* ------------------------------------------------------------------ *)
+(* Click                                                               *)
+(* ------------------------------------------------------------------ *)
+
+(* [describe_click o] is a click's outcome as one line of text. *)
+let describe_click = function
+  | Click.Do c -> "Do " ^ Command.to_string c
+  | Click.Choose_promotion (from, to_) ->
+      "Choose_promotion " ^ Square.to_string from ^ Square.to_string to_
+  | Click.Deselect -> "Deselect"
+
+let check_click name s square ~expected =
+  check_string name ~expected
+    ~actual:(describe_click (Click.on_square s (sq square)))
+
+(* [click s square] carries out a click the way the page does. *)
+let click s square =
+  match Click.on_square s (sq square) with
+  | Click.Do command -> fst (Session.step s command)
+  | Click.Deselect -> Session.clear_selection s
+  | Click.Choose_promotion _ -> s
+
+let test_click () =
+  let start = new_session () in
+  check_click "with nothing selected, a click selects" start "e2"
+    ~expected:"Do moves e2";
+  check_click "even an empty square, so Session can explain" start "e4"
+    ~expected:"Do moves e4";
+  let e2 = click start "e2" in
+  check "the click selected e2" (Session.selected e2 = Some (sq "e2"));
+  check_click "a target of the selection is a move" e2 "e4"
+    ~expected:"Do e2e4";
+  check_click "the selected square again deselects" e2 "e2"
+    ~expected:"Deselect";
+  check_click "another of one's own pieces switches the selection" e2 "g1"
+    ~expected:"Do moves g1";
+  check_click "a square that is not a target selects instead" e2 "e5"
+    ~expected:"Do moves e5";
+  (* Carried out, as the page does. *)
+  let moved = click e2 "e4" in
+  check_string "clicking e2 then e4 plays the move" ~expected:"e2e4"
+    ~actual:(played moved);
+  check "and leaves nothing selected" (Session.selected moved = None);
+  check "deselecting clears the selection"
+    (Session.selected (click e2 "e2") = None);
+  check "clear_selection keeps the game"
+    (Session.game (Session.clear_selection e2) == Session.game e2);
+  (* Promotion: four legal moves from a7 to a8, one per piece. *)
+  let a7 =
+    click (new_session ~game:(Game.of_position promotion_position) ()) "a7"
+  in
+  check_click "a promotion asks which piece" a7 "a8"
+    ~expected:"Choose_promotion a7a8";
+  (* A pinned piece is selected but has no targets. *)
+  let pinned =
+    click (new_session ~game:(Game.of_position pinned_position) ()) "e2"
+  in
+  check_click "a pinned piece has no targets to click" pinned "c3"
+    ~expected:"Do moves c3";
+  (* After the game ends nothing can be selected, so Session explains. *)
+  let mated, _, _ = run start fools_mate in
+  check_click "after checkmate a click asks Session" mated "e2"
+    ~expected:"Do moves e2";
+  check "which says the game is over"
+    (said ~sub:"The game is over"
+       (snd (Session.step mated (Command.Moves (Some (sq "e2"))))).messages)
+
 (* ------------------------------------------------------------------ *)
 (* View                                                                *)
 (* ------------------------------------------------------------------ *)
@@ -1057,6 +1149,8 @@ let suite =
          "session: settings" >:: (fun _ -> test_session_settings ());
          "session: actions" >:: (fun _ -> test_session_actions ());
          "view" >:: (fun _ -> test_view ());
+         "view: move list" >:: (fun _ -> test_view_move_list ());
+         "click" >:: (fun _ -> test_click ());
        ]
 
 let () = run_test_tt_main suite

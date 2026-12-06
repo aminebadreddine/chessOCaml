@@ -296,6 +296,7 @@ let handle s line =
   | Ok command -> step s command
   | Error message -> (s, say [ message ])
 
+let clear_selection s = { s with selected = None }
 let load s game = settle { s with game; selected = None }
 let game s = s.game
 let style s = s.style

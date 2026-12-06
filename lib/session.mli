@@ -93,6 +93,12 @@ val handle : t -> string -> t * reply
     ["undo 2"], leaves [s] unchanged and replies with the reason. A line
     that is not a command name is a move, and is handled as one. *)
 
+val clear_selection : t -> t
+(** [clear_selection s] is [s] with nothing selected. Every command except
+    [Flip] and [Style] already clears the selection; this does it without a
+    command, for a graphical board where clicking the selected square again
+    deselects it. *)
+
 val load : t -> Game.t -> t * reply
 (** [load s game] is [s] playing [game] instead, keeping the settings. This
     is how the program finishes a {!Load} action. The computer moves at once
