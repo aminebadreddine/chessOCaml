@@ -42,13 +42,17 @@ val create :
   ?style:Render.style ->
   ?perspective:Color.t ->
   ?bot:Color.t ->
+  ?strategy:Bot.strategy ->
   ?rng:Random.State.t ->
   Game.t ->
   t * reply
-(** [create ?style ?perspective ?bot ?rng game] is a session playing [game].
+(** [create ?style ?perspective ?bot ?strategy ?rng game] is a session
+    playing [game].
 
     - [style] is how the board is drawn, [Fancy] by default.
     - [bot] is the side the computer plays; by default it plays neither.
+    - [strategy] is how the computer chooses its moves, [Avoid_threats] by
+      default. It is kept when the side the computer plays changes.
     - [perspective] is the side shown at the bottom of the board. By default
       it is the human's side: [Black] when the computer plays [White], and
       [White] otherwise.

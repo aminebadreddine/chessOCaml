@@ -81,3 +81,55 @@ let render s =
     ~highlights:(highlights s)
     (Game.board (Session.game s))
   ^ status_line s ^ "\n"
+
+(* ------------------------------------------------------------------ *)
+(* The move list                                                       *)
+(* ------------------------------------------------------------------ *)
+
+(* One numbered row of the list: a move number with White's move and
+   Black's. Either can be missing: Black's when White has just moved, and
+   White's when the game started with Black to move. *)
+type row = {
+  number : int;
+  white : string option;
+  black : string option;
+}
+
+(* The rows, oldest first. Each move is written in standard algebraic
+   notation from the position it was played in, which [Game.history]
+   keeps. *)
+let rows game =
+  let add rows (pos, move) =
+    let san = Some (Notation.to_san pos move) in
+    let number = Position.fullmove_number pos in
+    match (Position.turn pos, rows) with
+    | Color.White, _ -> { number; white = san; black = None } :: rows
+    | Color.Black, last :: rest when last.number = number && last.black = None
+      ->
+        { last with black = san } :: rest
+    | Color.Black, _ -> { number; white = None; black = san } :: rows
+  in
+  List.rev (List.fold_left add [] (List.rev (Game.history game)))
+
+let format_row r =
+  let cell = function Some san -> san | None -> "..." in
+  match r.black with
+  | None -> Printf.sprintf "%3d. %s" r.number (cell r.white)
+  | Some black ->
+      Printf.sprintf "%3d. %-8s %s" r.number (cell r.white) black
+
+(* [last n xs] is the final [n] elements of [xs]. *)
+let last n xs =
+  let extra = List.length xs - n in
+  List.filteri (fun i _ -> i >= extra) xs
+
+let move_list ?(max_rows = 10) s =
+  let all = List.map format_row (rows (Session.game s)) in
+  let max_rows = max 2 max_rows in
+  (* The "..." line counts toward [max_rows], so the list's height is fixed
+     once it is full. *)
+  let lines =
+    if List.length all <= max_rows then all
+    else "  ..." :: last (max_rows - 1) all
+  in
+  String.concat "" (List.map (fun line -> line ^ "\n") lines)

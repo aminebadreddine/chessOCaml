@@ -11,6 +11,7 @@ type t = {
   style : Render.style;
   perspective : Color.t;
   bot : Color.t option;
+  strategy : Bot.strategy;  (** how the computer chooses its moves *)
   selected : Square.t option;
   rng : Random.State.t;
       (** never advanced in place: see [settle], which works on a copy *)
@@ -98,7 +99,7 @@ let rec settle s =
   if not (computer_to_move s) then (s, nothing)
   else
     let rng = Random.State.copy s.rng in
-    match Bot.choose ~rng s.game with
+    match Bot.choose ~strategy:s.strategy ~rng s.game with
     | None -> (s, nothing) (* no legal moves: the game is over *)
     | Some move ->
         let mover = Game.turn s.game in
@@ -239,7 +240,8 @@ let show_help s =
 (* Public                                                              *)
 (* ------------------------------------------------------------------ *)
 
-let create ?(style = Render.Fancy) ?perspective ?bot ?rng game =
+let create ?(style = Render.Fancy) ?perspective ?bot
+    ?(strategy = Bot.Avoid_threats) ?rng game =
   let perspective =
     match (perspective, bot) with
     | Some p, _ -> p
@@ -252,7 +254,7 @@ let create ?(style = Render.Fancy) ?perspective ?bot ?rng game =
     | Some rng -> Random.State.copy rng
     | None -> Random.State.make_self_init ()
   in
-  settle { game; style; perspective; bot; selected = None; rng }
+  settle { game; style; perspective; bot; strategy; selected = None; rng }
 
 let step s command =
   (* The selection lasts until the next command, unless that command only

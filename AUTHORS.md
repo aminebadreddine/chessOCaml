@@ -16,3 +16,10 @@ We used Claude Code (Anthropic) and Codex (OpenAI) for parts of this
 project, mainly to help review pull requests, write tests and draft code.
 Every AI-assisted change was reviewed and tested by its owner before it
 was merged.
+
+## Artwork
+
+The chess pieces drawn by `--watch` (`lib/piece_art.ml`) are the "cburnett"
+set by [Colin M.L. Burnett](https://en.wikipedia.org/wiki/User:Cburnett),
+licensed under the [GNU GPL, version 2 or later](https://www.gnu.org/licenses/gpl-2.0.txt),
+taken from [lichess](https://github.com/lichess-org/lila/tree/master/public/piece/cburnett).

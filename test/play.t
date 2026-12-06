@@ -127,14 +127,22 @@ A bad option is refused with status 2.
   Usage: chessOCaml [options]
   Play chess in the terminal.
   
-    --plain     Draw the board without color or Unicode
-    --black     Show the board from Black's side
+    --plain         Draw the board without color or Unicode
+    --black         Show the board from Black's side
     --bot {white|black}
-                Let the computer play this side
-    --seed N    Make the computer's moves the same on every run
-    --load FILE Start from a saved game
-    -help       Display this list of options
-    --help      Display this list of options
+                    Let the computer play this side
+    --seed N        Make the computer's moves the same on every run
+    --load FILE     Start from a saved game
+    --watch         Watch the computer play both sides
+    --white-bot {random|greedy|avoid}
+                    How the computer plays White with --watch (default avoid)
+    --black-bot {random|greedy|avoid}
+                    How the computer plays Black with --watch (default avoid)
+    --images        With --watch, draw pieces as pictures (iTerm2, WezTerm, VS Code)
+    --no-images     With --watch, draw pieces as symbols, not pictures
+    --delay SECONDS Pause between moves with --watch (default 0.8)
+    -help           Display this list of options
+    --help          Display this list of options
   [2]
 
   $ chessOCaml --bot purple 2>/dev/null
@@ -213,3 +221,56 @@ The "load" command reports the same errors and keeps the current game.
   Move 1. White to move.
   Could not load broken.chess: the first line is not a position: FEN has six space-separated fields, got 3
   Move 1. White to move.
+
+With --watch the computer plays both sides until the game ends, then exits
+with status 0. Exactly one frame reports a result: the last. Which result
+depends on the moves, so only its form is checked.
+
+  $ chessOCaml --plain --watch --delay 0 --seed 1 > game.txt
+  $ grep -cE "^(Checkmate: (White|Black) wins|Draw by .*)\.$" game.txt
+  1
+
+Under the board is the move list in standard algebraic notation, numbered
+like a chess site's. The first frame has no moves; the second has White's
+first move alone on line 1.
+
+  $ grep -m1 -E "^  1\. " game.txt | grep -cE "^  1\. ([a-h][34]|N[a-h][36])$"
+  1
+
+While the game is on, the list keeps a fixed height off a terminal: twelve
+lines at most, the first being "  ..." for the moves left out.
+
+  $ awk '/^(Checkmate|Draw)/ { exit } /^$/ { n = 0; next } /^ *([0-9]+\.|\.\.\.)/ { n++; if (n > m) m = n } END { print m }' game.txt
+  12
+
+Once it is over, the last frame lists every move from the first, so the
+whole game can be scrolled through.
+
+  $ awk '/^(Checkmate|Draw)/ { over = 1 } over && /^ *([0-9]+\.|\.\.\.)/ { print; exit }' game.txt | grep -c "^  1\. "
+  1
+
+It never reads input, and the same seed plays the same game.
+
+  $ chessOCaml --plain --watch --delay 0 --seed 2 </dev/null > first.txt
+  $ chessOCaml --plain --watch --delay 0 --seed 2 </dev/null > second.txt
+  $ cmp first.txt second.txt && echo same
+  same
+
+--watch with --bot is refused with status 2.
+
+  $ chessOCaml --watch --bot white
+  --watch and --bot cannot be used together.
+  [2]
+
+--white-bot and --black-bot choose how the computer plays each side, and
+either one turns on --watch by itself. The screen says who plays how.
+
+  $ chessOCaml --plain --white-bot random --black-bot greedy --delay 0 --seed 1 | grep -m1 "^White:"
+  White: random moves. Black: greedy capture.
+  $ chessOCaml --plain --black-bot random --delay 0 --seed 1 | grep -m1 "^White:"
+  White: avoid threats. Black: random moves.
+
+An unknown strategy is refused with status 2.
+
+  $ chessOCaml --white-bot purple 2>/dev/null
+  [2]
