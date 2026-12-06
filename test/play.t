@@ -106,19 +106,20 @@ Black's side: ranks from 1 at the top to 8 at the bottom, files from h to a.
 
 Help lists the commands.
 
-  $ echo help | chessOCaml --plain | sed 's/^> //' | grep -A 11 "one of these commands"
+  $ echo help | chessOCaml --plain | sed 's/^> //' | grep -A 12 "one of these commands"
   Type a move as its two squares, such as e2e4, or one of these commands:
-    moves [square]       list the legal moves, or only those from a square
-    undo                 take back the last move
-    flip                 turn the board around
-    style                switch between plain and fancy drawing
-    bot white|black|off  let the computer play a side, or stop it
-    save [file]          save the game (to game.chess if no file)
-    load file            load a saved game
-    new                  start a new game
-    fen                  show the position in FEN
-    help                 show this list (or ?)
-    quit                 leave the game (or exit)
+    moves [square]          list the legal moves, or only those from a square
+    undo                    take back the last move
+    flip                    turn the board around
+    style                   switch between plain and fancy drawing
+    bot white|black|off     let the computer play a side, or stop it
+    level easy|medium|hard  how well the computer plays
+    save [file]             save the game (to game.chess if no file)
+    load file               load a saved game
+    new                     start a new game
+    fen                     show the position in FEN
+    help                    show this list (or ?)
+    quit                    leave the game (or exit)
 
 A bad option is refused with status 2.
 
@@ -131,6 +132,8 @@ A bad option is refused with status 2.
     --black         Show the board from Black's side
     --bot {white|black}
                     Let the computer play this side
+    --level {easy|medium|hard}
+                    How well the computer plays (hard by default)
     --seed N        Make the computer's moves the same on every run
     --load FILE     Start from a saved game
     --watch         Watch the computer play both sides

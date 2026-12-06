@@ -253,6 +253,232 @@ let test_render_highlights () =
             Board.initial))
 
 (* ------------------------------------------------------------------ *)
+(* Render: SVG                                                         *)
+(* ------------------------------------------------------------------ *)
+
+(* [occurrences ~sub s] is how many times [sub] occurs in [s]. *)
+let occurrences ~sub s =
+  let n = String.length sub and m = String.length s in
+  let rec go i count =
+    if i + n > m then count
+    else if String.sub s i n = sub then go (i + n) (count + 1)
+    else go (i + 1) count
+  in
+  if n = 0 then 0 else go 0 0
+
+(* The opening tag of a square's group and its rectangle, which is where the
+   square is drawn and in what color: [square_tag svg "a8"] is the text from
+   [<g data-square="a8"] up to the end of its [<rect .../>]. *)
+let square_tag svg name =
+  let start_tag = Printf.sprintf "<g data-square=\"%s\"" name in
+  let len = String.length svg and n = String.length start_tag in
+  let rec find i =
+    if i + n > len then failwith ("no square " ^ name)
+    else if String.sub svg i n = start_tag then i
+    else find (i + 1)
+  in
+  let start = find 0 in
+  let stop = String.index_from svg start '/' in
+  String.sub svg start (stop - start)
+
+(* [square_group svg name] is the whole group drawing square [name], from
+   [<g data-square="..."] to its [</g>]: fill, frame and piece. *)
+let square_group svg name =
+  let start_tag = Printf.sprintf "<g data-square=\"%s\"" name in
+  let len = String.length svg and n = String.length start_tag in
+  let rec find i =
+    if i + n > len then failwith ("no square " ^ name)
+    else if String.sub svg i n = start_tag then i
+    else find (i + 1)
+  in
+  let start = find 0 in
+  let rec close i =
+    if String.sub svg i 4 = "</g>" then i + 4 else close (i + 1)
+  in
+  String.sub svg start (close start - start)
+
+(* Fancy's colors, as the SVG draws them. *)
+let light = "#d7af87"
+let dark = "#af875f"
+let selected_blue = "#5fafff"
+let check_red = "#ff5f5f"
+let last_move_light_green = "#afd787"
+let last_move_dark_green = "#87af5f"
+
+let test_render_svg () =
+  let start = Render.svg Board.initial in
+  check "it is one SVG element"
+    (String.starts_with ~prefix:"<svg xmlns=\"http://www.w3.org/2000/svg\""
+       start
+    && String.ends_with ~suffix:"</svg>\n" start
+    && occurrences ~sub:"<svg" start = 1);
+  check_int "64 squares" ~expected:64
+    ~actual:(occurrences ~sub:"<g data-square=" start);
+  check "each square is named exactly once"
+    (List.for_all
+       (fun s ->
+         occurrences
+           ~sub:(Printf.sprintf "data-square=\"%s\"" (Square.to_string s))
+           start
+         = 1)
+       Square.all);
+  (* A glyph is class="piece"; the knight's camel is class="piece camel". *)
+  check_int "32 pieces at the start" ~expected:32
+    ~actual:(occurrences ~sub:"class=\"piece" start);
+  check_int "no pieces on an empty board" ~expected:0
+    ~actual:(occurrences ~sub:"class=\"piece" (Render.svg Board.empty));
+  check_int "the four knights are drawn as camels" ~expected:4
+    ~actual:(occurrences ~sub:"class=\"piece camel\"" start);
+  check "no knight glyph is drawn" (not (contains ~sub:"\u{265E}" start));
+  (* Every piece is drawn in the same style, none as a font glyph. *)
+  check "no piece is a text glyph"
+    (not (contains ~sub:"<text class=\"piece" start));
+  List.iter
+    (fun (name, count) ->
+      check_int
+        (Printf.sprintf "%d %ss at the start" count name)
+        ~expected:count
+        ~actual:(occurrences ~sub:("class=\"piece " ^ name ^ "\"") start))
+    [
+      ("pawn", 16); ("rook", 4); ("camel", 4); ("bishop", 4); ("queen", 2);
+      ("king", 2);
+    ];
+  check "white and black pieces share the outline color"
+    (contains ~sub:"stroke=\"#1c1c1c\"" (square_group start "e1")
+    && contains ~sub:"stroke=\"#1c1c1c\"" (square_group start "e8"));
+  check "a camel is on b1" (contains ~sub:"camel" (square_group start "b1"));
+  check "but it is still a knight to a screen reader"
+    (contains ~sub:"aria-label=\"b1, white knight\"" start);
+  check "a black camel is dark gray"
+    (contains ~sub:"fill=\"#444444\"" (square_group start "g8"));
+  check "a white camel is white"
+    (contains ~sub:"fill=\"#ffffff\"" (square_group start "g1"));
+  check "a square's label names its piece"
+    (contains ~sub:"aria-label=\"e1, white king\"" start);
+  check "an empty square's label is its name"
+    (contains ~sub:"aria-label=\"e4\"" start);
+  check_int "8 rank and 8 file labels" ~expected:16
+    ~actual:(occurrences ~sub:"class=\"label\"" start);
+  (* Where squares are drawn: the top-left square is at (20, 20). *)
+  check "from White, a8 is top left"
+    (contains ~sub:"x=\"20\" y=\"20\"" (square_tag start "a8"));
+  check "from White, h1 is bottom right"
+    (contains ~sub:"x=\"720\" y=\"720\"" (square_tag start "h1"));
+  let from_black = Render.svg ~perspective:Color.Black Board.initial in
+  check "from Black, h1 is top left"
+    (contains ~sub:"x=\"20\" y=\"20\"" (square_tag from_black "h1"));
+  check "from Black, a8 is bottom right"
+    (contains ~sub:"x=\"720\" y=\"720\"" (square_tag from_black "a8"));
+  (* Colors, shared with Fancy. *)
+  check "a1 is a dark square" (contains ~sub:dark (square_tag start "a1"));
+  check "h1 is a light square" (contains ~sub:light (square_tag start "h1"));
+  let with_highlights hs = Render.svg ~highlights:hs Board.initial in
+  (* Targets are dots or rings, not colors. *)
+  let marker = "class=\"target\"" in
+  let empty_target =
+    square_group (with_highlights [ (sq "e4", Render.Target) ]) "e4"
+  in
+  check "an empty target gets a dot"
+    (contains ~sub:"r=\"14\"" empty_target
+    && contains ~sub:marker empty_target);
+  check "and keeps its square's color" (contains ~sub:light empty_target);
+  let capture =
+    square_group (with_highlights [ (sq "e7", Render.Target) ]) "e7"
+  in
+  check "a piece that can be captured gets a ring"
+    (contains ~sub:"r=\"44\"" capture && contains ~sub:marker capture);
+  check "the ring is drawn under the piece"
+    (let index sub =
+       let n = String.length sub and len = String.length capture in
+       let rec go i =
+         if i + n > len then failwith ("test bug: no " ^ sub ^ " on e7")
+         else if String.sub capture i n = sub then i
+         else go (i + 1)
+       in
+       go 0
+     in
+     index marker < index "class=\"piece ");
+  check_int "one marker per target" ~expected:2
+    ~actual:
+      (occurrences ~sub:marker
+         (with_highlights
+            [ (sq "e4", Render.Target); (sq "e7", Render.Target) ]));
+  (* The last move is green, lighter on light squares. *)
+  let last =
+    with_highlights
+      [ (sq "g1", Render.Last_move); (sq "f3", Render.Last_move) ]
+  in
+  check "the last move on a dark square is dark green"
+    (contains ~sub:last_move_dark_green (square_tag last "g1"));
+  check "the last move on a light square is light green"
+    (contains ~sub:last_move_light_green (square_tag last "f3"));
+  check "a target on the last move shows both"
+    (let both =
+       square_group
+         (with_highlights
+            [ (sq "e4", Render.Last_move); (sq "e4", Render.Target) ])
+         "e4"
+     in
+     contains ~sub:last_move_light_green both && contains ~sub:marker both);
+  check "Check beats Last_move on the same square"
+    (contains ~sub:check_red
+       (square_tag
+          (with_highlights
+             [ (sq "e1", Render.Last_move); (sq "e1", Render.Check) ])
+          "e1"));
+  check "Selected beats Target on the same square"
+    (contains ~sub:selected_blue
+       (square_tag
+          (with_highlights
+             [ (sq "g1", Render.Target); (sq "g1", Render.Selected) ])
+          "g1"));
+  (* The selection frame. *)
+  let frame = "class=\"selected\"" in
+  check_int "no frame when nothing is selected" ~expected:0
+    ~actual:(occurrences ~sub:frame start);
+  let g1 = with_highlights [ (sq "g1", Render.Selected) ] in
+  check_int "one frame for one selected square" ~expected:1
+    ~actual:(occurrences ~sub:frame g1);
+  check "the frame is on the selected square"
+    (contains ~sub:frame (square_group g1 "g1"));
+  let king =
+    square_group
+      (with_highlights [ (sq "e1", Render.Check); (sq "e1", Render.Selected) ])
+      "e1"
+  in
+  check "a selected king in check keeps the red of Check"
+    (contains ~sub:check_red king);
+  check "and gets the frame too, so the selection shows"
+    (contains ~sub:frame king);
+  check "the frame is drawn under the piece, so the piece stays on top"
+    (let index sub =
+       let n = String.length sub and len = String.length king in
+       let rec go i =
+         if i + n > len then failwith ("test bug: no " ^ sub ^ " on e1")
+         else if String.sub king i n = sub then i
+         else go (i + 1)
+       in
+       go 0
+     in
+     index frame < index "class=\"piece ");
+  (* One piece on its own, for buttons. *)
+  let icon kind color = Render.piece_svg (Piece.make color kind) in
+  let knight = icon Piece.Knight Color.White in
+  check "piece_svg is one SVG element"
+    (String.starts_with ~prefix:"<svg" knight
+    && String.ends_with ~suffix:"</svg>" knight
+    && occurrences ~sub:"<svg" knight = 1);
+  check "piece_svg draws the knight as a camel"
+    (contains ~sub:"class=\"piece camel\"" knight);
+  check "piece_svg names the piece"
+    (contains ~sub:"aria-label=\"white knight\"" knight);
+  check "piece_svg draws a queen as the board does"
+    (contains ~sub:"class=\"piece queen\"" (icon Piece.Queen Color.Black));
+  check "a highlight changes only its own square"
+    (contains ~sub:light
+       (square_tag (with_highlights [ (sq "e4", Render.Target) ]) "h1"))
+
+(* ------------------------------------------------------------------ *)
 (* Notation: long algebraic                                            *)
 (* ------------------------------------------------------------------ *)
 
@@ -444,6 +670,9 @@ let every_command =
       Bot (Some Color.White);
       Bot (Some Color.Black);
       Bot None;
+      Level Easy;
+      Level Medium;
+      Level Hard;
       Save default_save_file;
       Save "my game.chess";
       Load "my game.chess";
@@ -476,6 +705,8 @@ let test_command_parse () =
   check_command "bot white" "bot white" ~expected:"Ok bot white";
   check_command "bot black, mixed case" "Bot Black" ~expected:"Ok bot black";
   check_command "bot off" "bot off" ~expected:"Ok bot off";
+  check_command "level easy" "level easy" ~expected:"Ok level easy";
+  check_command "a level in upper case" "Level HARD" ~expected:"Ok level hard";
   (* save and load *)
   check_command "save with no file uses the default" "save"
     ~expected:("Ok save " ^ Command.default_save_file);
@@ -510,7 +741,11 @@ let test_command_errors () =
   check_error "bot needs a side" "bot" ~mentions:[ "white"; "black"; "off" ];
   check_error "bot needs a real side" "bot green"
     ~mentions:[ "white"; "black"; "off" ];
-  check_error "load needs a file" "load" ~mentions:[ "load"; "file" ]
+  check_error "load needs a file" "load" ~mentions:[ "load"; "file" ];
+  check_error "level needs a level" "level"
+    ~mentions:[ "easy"; "medium"; "hard" ];
+  check_error "level needs a real level" "level extreme"
+    ~mentions:[ "easy"; "medium"; "hard" ]
 
 let test_command_help () =
   let first_word c =
@@ -695,6 +930,41 @@ let test_session_moves_list () =
   check "no moves to list once the game is over"
     (said ~sub:"The game is over" messages)
 
+(* Black to move, and Black's queen can take White's undefended queen. *)
+let free_queen =
+  Game.of_position (position_of_fen "3qk3/8/8/8/3Q4/8/8/4K3 b - - 0 1")
+
+let test_session_level () =
+  check "hard is the default"
+    (Session.level (new_session ()) = Command.Hard);
+  let s, messages, _ = run (new_session ()) [ "level easy" ] in
+  check "level sets it" (Session.level s = Command.Easy);
+  check "and says what it means" (said ~sub:"any legal move" messages);
+  let s, _, _ = run s [ "e2e4"; "new" ] in
+  check "new keeps the level" (Session.level s = Command.Easy);
+  check "create takes a level"
+    (Session.level
+       (fst (Session.create ~level:Command.Medium (Game.create ())))
+    = Command.Medium);
+  (* The level changes what the computer plays. Turning it on with Black to
+     move makes it move at once. *)
+  let first_move level seed =
+    let s, _ =
+      Session.create ~bot:Color.Black ~level
+        ~rng:(Random.State.make [| seed |])
+        free_queen
+    in
+    played s
+  in
+  check "medium always takes the free queen"
+    (List.for_all
+       (fun seed -> first_move Command.Medium seed = "d8d4")
+       (List.init 10 Fun.id));
+  check "easy plays any legal move, so not always the capture"
+    (List.exists
+       (fun seed -> first_move Command.Easy seed <> "d8d4")
+       (List.init 10 Fun.id))
+
 let test_session_settings () =
   let s = new_session () in
   check "the board starts from White's side"
@@ -744,6 +1014,98 @@ let test_session_actions () =
   let s, _ = Session.load (new_session ~bot:Color.Black ()) loaded in
   check_int "after a load the computer moves if it is its turn" ~expected:2
     ~actual:(Game.ply (Session.game s))
+
+let test_view_move_list () =
+  let lines s = String.concat " | " (View.move_list s) in
+  check_string "no moves, no lines" ~expected:""
+    ~actual:(lines (new_session ()));
+  let s, _, _ = run (new_session ()) [ "e2e4" ] in
+  check_string "White's first move" ~expected:"1. e2e4" ~actual:(lines s);
+  let s, _, _ = run (new_session ()) [ "e2e4"; "e7e5"; "g1f3" ] in
+  check_string "a line per move number" ~expected:"1. e2e4 e7e5 | 2. g1f3"
+    ~actual:(lines s);
+  let s, _, _ = run s [ "undo" ] in
+  check_string "undo takes the move off the list" ~expected:"1. e2e4 e7e5"
+    ~actual:(lines s);
+  (* A game loaded at move 5 with Black to move. *)
+  let black_first =
+    new_session
+      ~game:
+        (Game.of_position
+           (position_of_fen
+              "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 5"))
+      ()
+  in
+  let s, _, _ = run black_first [ "e7e5"; "g1f3"; "b8c6" ] in
+  check_string "a game starting with Black is numbered from its move"
+    ~expected:"5... e7e5 | 6. g1f3 b8c6" ~actual:(lines s)
+
+(* ------------------------------------------------------------------ *)
+(* Click                                                               *)
+(* ------------------------------------------------------------------ *)
+
+(* [describe_click o] is a click's outcome as one line of text. *)
+let describe_click = function
+  | Click.Do c -> "Do " ^ Command.to_string c
+  | Click.Choose_promotion (from, to_) ->
+      "Choose_promotion " ^ Square.to_string from ^ Square.to_string to_
+  | Click.Deselect -> "Deselect"
+
+let check_click name s square ~expected =
+  check_string name ~expected
+    ~actual:(describe_click (Click.on_square s (sq square)))
+
+(* [click s square] carries out a click the way the page does. *)
+let click s square =
+  match Click.on_square s (sq square) with
+  | Click.Do command -> fst (Session.step s command)
+  | Click.Deselect -> Session.clear_selection s
+  | Click.Choose_promotion _ -> s
+
+let test_click () =
+  let start = new_session () in
+  check_click "with nothing selected, a click selects" start "e2"
+    ~expected:"Do moves e2";
+  check_click "even an empty square, so Session can explain" start "e4"
+    ~expected:"Do moves e4";
+  let e2 = click start "e2" in
+  check "the click selected e2" (Session.selected e2 = Some (sq "e2"));
+  check_click "a target of the selection is a move" e2 "e4"
+    ~expected:"Do e2e4";
+  check_click "the selected square again deselects" e2 "e2"
+    ~expected:"Deselect";
+  check_click "another of one's own pieces switches the selection" e2 "g1"
+    ~expected:"Do moves g1";
+  check_click "a square that is not a target selects instead" e2 "e5"
+    ~expected:"Do moves e5";
+  (* Carried out, as the page does. *)
+  let moved = click e2 "e4" in
+  check_string "clicking e2 then e4 plays the move" ~expected:"e2e4"
+    ~actual:(played moved);
+  check "and leaves nothing selected" (Session.selected moved = None);
+  check "deselecting clears the selection"
+    (Session.selected (click e2 "e2") = None);
+  check "clear_selection keeps the game"
+    (Session.game (Session.clear_selection e2) == Session.game e2);
+  (* Promotion: four legal moves from a7 to a8, one per piece. *)
+  let a7 =
+    click (new_session ~game:(Game.of_position promotion_position) ()) "a7"
+  in
+  check_click "a promotion asks which piece" a7 "a8"
+    ~expected:"Choose_promotion a7a8";
+  (* A pinned piece is selected but has no targets. *)
+  let pinned =
+    click (new_session ~game:(Game.of_position pinned_position) ()) "e2"
+  in
+  check_click "a pinned piece has no targets to click" pinned "c3"
+    ~expected:"Do moves c3";
+  (* After the game ends nothing can be selected, so Session explains. *)
+  let mated, _, _ = run start fools_mate in
+  check_click "after checkmate a click asks Session" mated "e2"
+    ~expected:"Do moves e2";
+  check "which says the game is over"
+    (said ~sub:"The game is over"
+       (snd (Session.step mated (Command.Moves (Some (sq "e2"))))).messages)
 
 (* ------------------------------------------------------------------ *)
 (* View                                                                *)
@@ -893,16 +1255,16 @@ let test_render_square_board () =
   check_int "a size above the maximum is drawn at the maximum" ~expected:96
     ~actual:(List.length (board 20))
 
-let test_view_move_list () =
+let test_view_move_table () =
   let played lines =
     let s, _, _ = run (new_session ()) lines in
     s
   in
   check_string "no moves, no list" ~expected:""
-    ~actual:(View.move_list (new_session ()));
+    ~actual:(View.move_table (new_session ()));
   check_string "White's move alone, then a full row"
     ~expected:"  1. e4       e5\n  2. Nf3\n"
-    ~actual:(View.move_list (played [ "e2e4"; "e7e5"; "g1f3" ]));
+    ~actual:(View.move_table (played [ "e2e4"; "e7e5"; "g1f3" ]));
   let black_first =
     Game.of_position
       (position_of_fen
@@ -911,7 +1273,7 @@ let test_view_move_list () =
   check_string "a game starting with Black to move leaves White's place"
     ~expected:"  1. ...      e5\n  2. Nf3\n"
     ~actual:
-      (View.move_list
+      (View.move_table
          (let s, _, _ =
             run (new_session ~game:black_first ()) [ "e7e5"; "g1f3" ]
           in
@@ -921,9 +1283,9 @@ let test_view_move_list () =
   let long = played (shuffle @ shuffle) in
   check_string "a full list keeps its height and ends with the latest moves"
     ~expected:"  ...\n  4. Ng1      Ng8\n"
-    ~actual:(View.move_list ~max_rows:2 long);
+    ~actual:(View.move_table ~max_rows:2 long);
   check_int "it is never taller than max_rows" ~expected:3
-    ~actual:(List.length (lines (View.move_list ~max_rows:3 long)))
+    ~actual:(List.length (lines (View.move_table ~max_rows:3 long)))
 
 (* ------------------------------------------------------------------ *)
 (* Runner                                                              *)
@@ -935,6 +1297,7 @@ let suite =
          "render: plain" >:: (fun _ -> test_render_plain ());
          "render: fancy" >:: (fun _ -> test_render_fancy ());
          "render: highlights" >:: (fun _ -> test_render_highlights ());
+         "render: svg" >:: (fun _ -> test_render_svg ());
          "notation: long algebraic" >:: (fun _ -> test_notation_long_algebraic ());
          "notation: error messages" >:: (fun _ -> test_notation_errors ());
          "notation: standard algebraic" >:: (fun _ -> test_notation_san ());
@@ -945,11 +1308,14 @@ let suite =
          "session: undo" >:: (fun _ -> test_session_undo ());
          "session: the computer" >:: (fun _ -> test_session_bot ());
          "session: listing moves" >:: (fun _ -> test_session_moves_list ());
+         "session: level" >:: (fun _ -> test_session_level ());
          "session: settings" >:: (fun _ -> test_session_settings ());
          "session: actions" >:: (fun _ -> test_session_actions ());
          "view" >:: (fun _ -> test_view ());
          "view: move list" >:: (fun _ -> test_view_move_list ());
+         "view: move table" >:: (fun _ -> test_view_move_table ());
          "render: square board" >:: (fun _ -> test_render_square_board ());
+         "click" >:: (fun _ -> test_click ());
        ]
 
 let () = run_test_tt_main suite

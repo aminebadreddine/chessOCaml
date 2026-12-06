@@ -25,13 +25,20 @@ val status_line : Session.t -> string
     plays a side the line ends with which one, as in
     ["(The computer plays Black.)"]. *)
 
+val move_list : Session.t -> string list
+(** [move_list s] is the moves of the game so far, one line per move number
+    in the usual numbered form, such as [["1. e2e4 e7e5"; "2. g1f3"]]. A
+    game that started with Black to move, such as one loaded from a position,
+    begins ["5... e7e5"]. It is empty before the first move. Moves are in
+    long algebraic notation, as typed. *)
+
 val render : Session.t -> string
 (** [render s] is the whole screen for [s]: the board, drawn in the
     session's style from its perspective with {!highlights}, then
     {!status_line}. It ends with a newline. *)
 
-val move_list : ?max_rows:int -> Session.t -> string
-(** [move_list ?max_rows s] is the moves played so far as a numbered list in
+val move_table : ?max_rows:int -> Session.t -> string
+(** [move_table ?max_rows s] is the moves played so far as a numbered list in
     standard algebraic notation, one move number per line with White's move
     then Black's, as chess sites show it:
 
@@ -43,5 +50,5 @@ val move_list : ?max_rows:int -> Session.t -> string
 
     At most [max_rows] lines are returned (default 10, at least 2), so the
     list never grows taller than the screen: when earlier moves are left
-    out, the first line is ["  ..."] and the rest are the latest moves. A game that started with Black to move shows ["..."]
-    in White's place. Each line ends with a newline; no moves is [""]. *)
+    out, the first line is ["  ..."] and the rest are the latest moves. A
+    game that started with Black to move shows ["..."] in White's place. Each line ends with a newline; no moves is [""]. *)

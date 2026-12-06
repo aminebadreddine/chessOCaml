@@ -5,6 +5,23 @@
     first word up in the table and {!help} prints the table, so a command is
     added by adding one entry, and its help cannot go missing. *)
 
+type level =
+  | Easy
+  | Medium
+  | Hard
+
+let level_to_string = function
+  | Easy -> "easy"
+  | Medium -> "medium"
+  | Hard -> "hard"
+
+let level_of_string s =
+  match String.lowercase_ascii s with
+  | "easy" -> Some Easy
+  | "medium" -> Some Medium
+  | "hard" -> Some Hard
+  | _ -> None
+
 type t =
   | Move of string
   | Moves of Square.t option
@@ -12,6 +29,7 @@ type t =
   | Flip
   | Style
   | Bot of Color.t option
+  | Level of level
   | Save of string
   | Load of string
   | New
@@ -52,6 +70,11 @@ let read_bot name rest =
   | "black" -> Ok (Bot (Some Color.Black))
   | "off" -> Ok (Bot None)
   | _ -> Error (Printf.sprintf "\"%s\" takes white, black or off." name)
+
+let read_level name rest =
+  match level_of_string rest with
+  | Some level -> Ok (Level level)
+  | None -> Error (Printf.sprintf "\"%s\" takes easy, medium or hard." name)
 
 let read_save _name rest =
   Ok (Save (if rest = "" then default_save_file else rest))
@@ -114,6 +137,13 @@ let table =
       arguments = "white|black|off";
       summary = "let the computer play a side, or stop it";
       read = read_bot;
+    };
+    {
+      name = "level";
+      aliases = [];
+      arguments = "easy|medium|hard";
+      summary = "how well the computer plays";
+      read = read_level;
     };
     {
       name = "save";
@@ -226,6 +256,7 @@ let to_string = function
   | Style -> "style"
   | Bot (Some color) -> "bot " ^ Color.to_string color
   | Bot None -> "bot off"
+  | Level level -> "level " ^ level_to_string level
   | Save file -> "save " ^ file
   | Load file -> "load " ^ file
   | New -> "new"

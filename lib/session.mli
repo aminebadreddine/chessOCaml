@@ -42,17 +42,18 @@ val create :
   ?style:Render.style ->
   ?perspective:Color.t ->
   ?bot:Color.t ->
-  ?strategy:Bot.strategy ->
+  ?level:Command.level ->
   ?rng:Random.State.t ->
   Game.t ->
   t * reply
-(** [create ?style ?perspective ?bot ?strategy ?rng game] is a session
-    playing [game].
+(** [create ?style ?perspective ?bot ?rng game] is a session playing [game].
 
     - [style] is how the board is drawn, [Fancy] by default.
     - [bot] is the side the computer plays; by default it plays neither.
-    - [strategy] is how the computer chooses its moves, [Avoid_threats] by
-      default. It is kept when the side the computer plays changes.
+    - [level] is how well it plays, [Hard] by default: [Easy] plays any
+      legal move, [Medium] takes the most material it can, and [Hard] also
+      keeps its own pieces safe (Bot's [Random], [Greedy_capture] and
+      [Avoid_threats] strategies).
     - [perspective] is the side shown at the bottom of the board. By default
       it is the human's side: [Black] when the computer plays [White], and
       [White] otherwise.
@@ -79,6 +80,8 @@ val step : t -> Command.t -> t * reply
     - [Flip] and [Style] change how the board is shown.
     - [Bot side] makes the computer play [side] and turns the board so the
       human's side is at the bottom; [Bot None] stops it.
+    - [Level level] sets how well the computer plays, from the next move it
+      makes.
     - [New] starts a new game, keeping the settings.
     - [Fen] shows the current position in FEN, and [Help] the commands.
     - [Save], [Load] and [Quit] change nothing and return the matching
@@ -89,6 +92,12 @@ val handle : t -> string -> t * reply
     with {!step}. A line {!Command.parse} rejects, such as a blank line or
     ["undo 2"], leaves [s] unchanged and replies with the reason. A line
     that is not a command name is a move, and is handled as one. *)
+
+val clear_selection : t -> t
+(** [clear_selection s] is [s] with nothing selected. Every command except
+    [Flip] and [Style] already clears the selection; this does it without a
+    command, for a graphical board where clicking the selected square again
+    deselects it. *)
 
 val load : t -> Game.t -> t * reply
 (** [load s game] is [s] playing [game] instead, keeping the settings. This
@@ -103,6 +112,9 @@ val perspective : t -> Color.t
 
 val bot : t -> Color.t option
 (** [bot s] is the side the computer plays, if any. *)
+
+val level : t -> Command.level
+(** [level s] is how well the computer plays. *)
 
 val selected : t -> Square.t option
 (** [selected s] is the square chosen with ["moves e2"], if it is still

@@ -11,7 +11,8 @@
 
     {v
     chessOCaml [--plain] [--black] [--seed N] [--load FILE]
-    chessOCaml [--plain] [--black] [--bot white|black] [--seed N] [--load FILE]
+    chessOCaml [--plain] [--black] [--bot white|black]
+               [--level easy|medium|hard] [--seed N] [--load FILE]
     chessOCaml --watch [--white-bot S] [--black-bot S] [--delay SECONDS]
                [--plain] [--black] [--seed N] [--load FILE]
     v} *)
@@ -26,6 +27,7 @@ type options = {
   style : Render.style;
   perspective : Color.t option;
   bot : Color.t option;
+  level : Command.level option;
   seed : int option;
   load : string option;
   watch : bool;
@@ -96,6 +98,7 @@ let read_options () =
   let plain = ref false in
   let black = ref false in
   let bot = ref None in
+  let level = ref None in
   let seed = ref None in
   let load = ref None in
   let watch = ref false in
@@ -125,6 +128,11 @@ let read_options () =
                   Some (if side = "white" then Color.White else Color.Black)
             ),
           " Let the computer play this side" );
+        ( "--level",
+          Arg.Symbol
+            ( [ "easy"; "medium"; "hard" ],
+              fun name -> level := Command.level_of_string name ),
+          " How well the computer plays (hard by default)" );
         ( "--seed",
           Arg.Int (fun n -> seed := Some n),
           "N Make the computer's moves the same on every run" );
@@ -156,6 +164,7 @@ let read_options () =
     style = (if !plain then Render.Plain else Render.Fancy);
     perspective = (if !black then Some Color.Black else None);
     bot = !bot;
+    level = !level;
     seed = !seed;
     load = !load;
     watch = !watch;
@@ -328,9 +337,9 @@ let watch_frame ?(all_moves = false) options s =
   (* While the game is on, the moves that fit; once it is over, all of
      them, running on below the screen to be scrolled through. *)
   let moves rows =
-    if all_moves then View.move_list ~max_rows:max_int s
+    if all_moves then View.move_table ~max_rows:max_int s
     else if rows < 2 then ""
-    else View.move_list ~max_rows:rows s
+    else View.move_table ~max_rows:rows s
   in
   let matchup =
     Printf.sprintf "White: %s. Black: %s.\n"
@@ -398,7 +407,7 @@ let rec play (options : options) s messages =
     match big_board ~reserve options s with
     | Some (board, images, move_rows) ->
         let moves =
-          if move_rows < 2 then "" else View.move_list ~max_rows:move_rows s
+          if move_rows < 2 then "" else View.move_table ~max_rows:move_rows s
         in
         { board; images; below = View.status_line s ^ "\n\n" ^ moves ^ tail }
     | None -> { board = View.render s; images = ""; below = "\n" ^ tail }
@@ -435,15 +444,22 @@ let starting_game options =
 (* Choosing the players                                                *)
 (* ------------------------------------------------------------------ *)
 
-type player = Human | Computer of Bot.strategy
+type player = Human | Computer of Command.level
 
 let player_choices =
   [
     ("You", Human);
-    ("Computer, random moves", Computer Bot.Random);
-    ("Computer, greedy capture (aggressive)", Computer Bot.Greedy_capture);
-    ("Computer, avoid threats (defensive)", Computer Bot.Avoid_threats);
+    ("Computer, easy: random moves", Computer Command.Easy);
+    ("Computer, medium: greedy capture (aggressive)", Computer Command.Medium);
+    ("Computer, hard: avoid threats (defensive)", Computer Command.Hard);
   ]
+
+(* How the computer plays at each level, matching [Session]'s levels, for
+   watching two computers. *)
+let strategy_of_level : Command.level -> Bot.strategy = function
+  | Easy -> Bot.Random
+  | Medium -> Bot.Greedy_capture
+  | Hard -> Bot.Avoid_threats
 
 (* [ask_player color] asks who plays [color] until the answer is one of the
    numbered choices. The end of input quits, as it does at the move
@@ -474,7 +490,7 @@ let rec ask_player color =
    option saying who plays, so scripts and piped input start at once. *)
 let should_ask options =
   Unix.isatty Unix.stdin && on_terminal && (not options.watch)
-  && options.bot = None
+  && options.bot = None && options.level = None
 
 (* ------------------------------------------------------------------ *)
 (* Starting                                                            *)
@@ -484,10 +500,10 @@ let seeded options =
   Option.map (fun n -> Random.State.make [| n |]) options.seed
 
 (* A game at the prompt: two people, or one against the computer. *)
-let play_game options ?bot ?strategy game =
+let play_game options ?bot ?level game =
   let s, reply =
     Session.create ~style:options.style ?perspective:options.perspective
-      ?bot ?strategy ?rng:(seeded options) game
+      ?bot ?level ?rng:(seeded options) game
   in
   let welcome = "Type a move such as e2e4, or help for the commands." in
   if on_terminal && Unix.isatty Unix.stdin && options.style <> Render.Plain
@@ -523,11 +539,15 @@ let () =
     let black = ask_player Color.Black in
     match (white, black) with
     | Human, Human -> play_game options game
-    | Human, Computer strategy ->
-        play_game options ~bot:Color.Black ~strategy game
-    | Computer strategy, Human ->
-        play_game options ~bot:Color.White ~strategy game
+    | Human, Computer level -> play_game options ~bot:Color.Black ~level game
+    | Computer level, Human -> play_game options ~bot:Color.White ~level game
     | Computer w, Computer b ->
-        watch_game { options with white_bot = w; black_bot = b } game
+        watch_game
+          {
+            options with
+            white_bot = strategy_of_level w;
+            black_bot = strategy_of_level b;
+          }
+          game
   else if options.watch then watch_game options game
-  else play_game options ?bot:options.bot game
+  else play_game options ?bot:options.bot ?level:options.level game

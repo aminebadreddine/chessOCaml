@@ -73,6 +73,39 @@ let status_line s =
       Printf.sprintf "%s (The computer plays %s.)" game (side computer)
 
 (* ------------------------------------------------------------------ *)
+(* Move list                                                           *)
+(* ------------------------------------------------------------------ *)
+
+(* Walk the moves from the starting position, tracking whose move each one
+   is and its number: the number goes up after each Black move. A line
+   starts at each White move, or at the first move if Black made it. *)
+let move_list s =
+  let game = Session.game s in
+  let start = Game.start_position game in
+  let rec lines number turn current acc = function
+    | [] ->
+        List.rev (match current with "" -> acc | line -> line :: acc)
+    | move :: rest -> (
+        let text = Move.to_string move in
+        match turn with
+        | Color.White ->
+            let acc = match current with "" -> acc | line -> line :: acc in
+            lines number Color.Black
+              (Printf.sprintf "%d. %s" number text)
+              acc rest
+        | Color.Black ->
+            let line =
+              match current with
+              | "" -> Printf.sprintf "%d... %s" number text
+              | line -> line ^ " " ^ text
+            in
+            lines (number + 1) Color.White line acc rest)
+  in
+  lines
+    (Position.fullmove_number start)
+    (Position.turn start) "" [] (Game.moves game)
+
+(* ------------------------------------------------------------------ *)
 (* The screen                                                          *)
 (* ------------------------------------------------------------------ *)
 
@@ -123,7 +156,7 @@ let last n xs =
   let extra = List.length xs - n in
   List.filteri (fun i _ -> i >= extra) xs
 
-let move_list ?(max_rows = 10) s =
+let move_table ?(max_rows = 10) s =
   let all = List.map format_row (rows (Session.game s)) in
   let max_rows = max 2 max_rows in
   (* The "..." line counts toward [max_rows], so the list's height is fixed
