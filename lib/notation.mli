@@ -46,4 +46,12 @@ val to_san : Position.t -> Move.t -> string
 (** [to_san pos move] is standard algebraic notation for [move], the format a
     move-history panel shows. Needs the position to know whether a capture is
     involved and whether the piece letter needs a disambiguating file or
-    rank. Not implemented yet: it raises [Failure]. *)
+    rank.
+
+    Pieces use their letter (["Nf3"]), pawns only the square (["e4"]), and a
+    capture adds ["x"] (["Bxe5"], ["exd6"], en passant included). A piece
+    letter is followed by the origin's file, else its rank, else both, when
+    another piece of that kind could also reach the square (["Nbd7"],
+    ["R1a3"]). Castling is ["O-O"] or ["O-O-O"], promotion adds ["=Q"], and
+    a move that gives check or mate ends in ["+"] or ["#"]. [move] should be
+    legal in [pos]. *)

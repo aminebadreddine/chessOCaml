@@ -163,5 +163,76 @@ let parse pos input =
   | None -> Error (Malformed text)
   | Some spec -> resolve pos text spec
 
-let to_san (_pos : Position.t) (_move : Move.t) : string =
-  failwith "Notation.to_san: not implemented yet"
+(* ------------------------------------------------------------------ *)
+(* Printing standard algebraic notation                                *)
+(* ------------------------------------------------------------------ *)
+
+(* The file letter and rank digit of a square: "e4" gives 'e' and '4'. *)
+let file_char sq = (Square.to_string sq).[0]
+let rank_char sq = (Square.to_string sq).[1]
+
+(* What must follow the piece letter so that only [move] fits: nothing, the
+   origin's file, its rank, or both. File is preferred over rank, as the
+   standard asks. [rivals] are the other legal moves of the same kind of
+   piece to the same square. *)
+let disambiguation (move : Move.t) (rivals : Move.t list) =
+  let same_file (m : Move.t) = file_char m.from = file_char move.from in
+  let same_rank (m : Move.t) = rank_char m.from = rank_char move.from in
+  if rivals = [] then ""
+  else if not (List.exists same_file rivals) then
+    String.make 1 (file_char move.from)
+  else if not (List.exists same_rank rivals) then
+    String.make 1 (rank_char move.from)
+  else Square.to_string move.from
+
+(* "+" when [move] gives check, "#" when it mates. *)
+let check_suffix pos move =
+  let after = Position.apply_unchecked pos move in
+  let opponent = Position.turn after in
+  if not (Rules.is_in_check after opponent) then ""
+  else if Rules.legal_moves after = [] then "#"
+  else "+"
+
+let to_san (pos : Position.t) (move : Move.t) : string =
+  let body =
+    match Position.piece_at pos move.from with
+    | None -> Move.to_string move (* not a move in [pos]; say what it was *)
+    | Some piece -> (
+        let dest = Square.to_string move.to_ in
+        let files_moved =
+          Char.code (file_char move.to_) - Char.code (file_char move.from)
+        in
+        let captures = Position.piece_at pos move.to_ <> None in
+        match piece.kind with
+        | Piece.King when abs files_moved = 2 ->
+            if files_moved > 0 then "O-O" else "O-O-O"
+        | Piece.Pawn ->
+            (* A pawn that changes file captures, en passant included. *)
+            let prefix =
+              if files_moved <> 0 then String.make 1 (file_char move.from) ^ "x"
+              else ""
+            in
+            let promotion =
+              match move.promotion with
+              | Some kind -> "=" ^ String.make 1 (Piece.kind_to_char kind)
+              | None -> ""
+            in
+            prefix ^ dest ^ promotion
+        | kind ->
+            let rivals =
+              List.filter
+                (fun (m : Move.t) ->
+                  Square.equal m.to_ move.to_
+                  && (not (Square.equal m.from move.from))
+                  &&
+                  match Position.piece_at pos m.from with
+                  | Some p -> p.kind = kind
+                  | None -> false)
+                (Rules.legal_moves pos)
+            in
+            String.make 1 (Piece.kind_to_char kind)
+            ^ disambiguation move rivals
+            ^ (if captures then "x" else "")
+            ^ dest)
+  in
+  body ^ check_suffix pos move

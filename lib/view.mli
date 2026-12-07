@@ -36,3 +36,19 @@ val render : Session.t -> string
 (** [render s] is the whole screen for [s]: the board, drawn in the
     session's style from its perspective with {!highlights}, then
     {!status_line}. It ends with a newline. *)
+
+val move_table : ?max_rows:int -> Session.t -> string
+(** [move_table ?max_rows s] is the moves played so far as a numbered list in
+    standard algebraic notation, one move number per line with White's move
+    then Black's, as chess sites show it:
+
+    {v
+  1. e4       e5
+  2. Nf3      Nc6
+  3. Bb5
+    v}
+
+    At most [max_rows] lines are returned (default 10, at least 2), so the
+    list never grows taller than the screen: when earlier moves are left
+    out, the first line is ["  ..."] and the rest are the latest moves. A
+    game that started with Black to move shows ["..."] in White's place. Each line ends with a newline; no moves is [""]. *)

@@ -610,6 +610,40 @@ let test_notation_errors () =
     (contains ~sub:"b1d2 or f3d2" other
     && not (contains ~sub:"which piece" other))
 
+(* Expected answers are standard algebraic notation worked out by hand for
+   each position. *)
+let test_notation_san () =
+  let san name fen text ~expected =
+    let move = Option.get (Move.of_string text) in
+    check_string ("to_san: " ^ name) ~expected
+      ~actual:(Notation.to_san (position_of_fen fen) move)
+  in
+  let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" in
+  san "a pawn push is just the square" start "e2e4" ~expected:"e4";
+  san "a piece move has its letter" start "g1f3" ~expected:"Nf3";
+  san "a pawn capture names its file"
+    "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2" "e4d5"
+    ~expected:"exd5";
+  san "en passant is written like any pawn capture"
+    "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1" "e5d6" ~expected:"exd6";
+  san "a piece capture" "4k3/8/8/3p4/8/8/8/3QK3 w - - 0 1" "d1d5"
+    ~expected:"Qxd5";
+  san "two knights on different files: add the file"
+    "4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1" "b1d2" ~expected:"Nbd2";
+  san "two rooks on one file: add the rank" "4k3/8/8/R7/8/8/8/R3K3 w - - 0 1"
+    "a1a3" ~expected:"R1a3";
+  san "rivals on both the file and the rank: add both"
+    "4k3/8/8/8/8/Q7/8/Q1Q1K3 w - - 0 1" "a1b2" ~expected:"Qa1b2";
+  let castles = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1" in
+  san "castling short" castles "e1g1" ~expected:"O-O";
+  san "castling long" castles "e1c1" ~expected:"O-O-O";
+  san "promotion, giving check" "4k3/P7/8/8/8/8/8/4K3 w - - 0 1" "a7a8q"
+    ~expected:"a8=Q+";
+  san "check" "4k3/8/8/8/8/8/8/R3K3 w - - 0 1" "a1a8" ~expected:"Ra8+";
+  san "mate"
+    "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3 0 2" "d8h4"
+    ~expected:"Qh4#"
+
 (* ------------------------------------------------------------------ *)
 (* Command                                                             *)
 (* ------------------------------------------------------------------ *)
@@ -1125,6 +1159,134 @@ let test_view () =
      ^ ". (The computer plays White.)")
     ~actual:(View.status_line computer_white)
 
+(* Layout of the square board, read with the colors stripped. Expected
+   positions come from render.mli: [size] lines and [2 * size + 1] columns
+   per square, the rank number top-left in the left-hand column, the file
+   letter bottom-right in the bottom row. *)
+let test_render_square_board () =
+  (* A line as a list of characters, counting a multi-byte one as one. *)
+  let chars line =
+    let rec go i acc =
+      if i >= String.length line then List.rev acc
+      else
+        let n = Uchar.utf_decode_length (String.get_utf_8_uchar line i) in
+        go (i + n) (String.sub line i n :: acc)
+    in
+    go 0 []
+  in
+  let board ?(perspective = Color.White) ?(b = Board.initial) size =
+    lines (strip_ansi (Render.square_board ~size ~perspective b))
+    |> List.map chars
+  in
+  let at rows line col = List.nth (List.nth rows line) col in
+  let half_block = "\u{2580}" in
+
+  (* size 3: glyphs *)
+  let w3 = board 3 in
+  check_int "size 3 is 24 lines" ~expected:24 ~actual:(List.length w3);
+  check "every line of size 3 is 56 columns"
+    (List.for_all (fun l -> List.length l = 56) w3);
+  check_string "rank 8 is on the top-left of a8" ~expected:"8"
+    ~actual:(at w3 0 0);
+  check_string "only the top line of a square has the rank" ~expected:" "
+    ~actual:(at w3 1 0);
+  check_string "at size 3 the a8 rook is a glyph in the middle"
+    ~expected:"\u{265C}" ~actual:(at w3 1 3);
+  check_string "file a is on the bottom-right of a1" ~expected:"a"
+    ~actual:(at w3 23 6);
+  check_string "file h is in the last column" ~expected:"h"
+    ~actual:(at w3 23 55);
+  check_string "no file letter above the bottom row" ~expected:" "
+    ~actual:(at w3 20 6);
+
+  (* size 5, from Black's side *)
+  let b5 = board ~perspective:Color.Black 5 in
+  check_int "size 5 is 40 lines" ~expected:40 ~actual:(List.length b5);
+  check "every line of size 5 is 88 columns"
+    (List.for_all (fun l -> List.length l = 88) b5);
+  check_string "from Black's side rank 1 is at the top" ~expected:"1"
+    ~actual:(at b5 0 0);
+  check_string "and file a is bottom-right" ~expected:"a" ~actual:(at b5 39 87);
+  check_string "the h1 rook is a glyph in the middle of its square"
+    ~expected:"\u{265C}" ~actual:(at b5 2 5);
+  let bare =
+    lines
+      (strip_ansi
+         (Render.square_board ~size:5 ~glyphs:false Board.initial))
+    |> List.map chars
+  in
+  check "without glyphs the squares are empty but keep their coordinates"
+    (at bare 2 5 = " " && at bare 0 0 = "8");
+
+  (* pictures *)
+  let images = Render.piece_images ~size:5 Board.initial in
+  let count sub s =
+    let n = String.length sub in
+    let rec go i acc =
+      match String.index_from_opt s i sub.[0] with
+      | None -> acc
+      | Some j ->
+          if j + n <= String.length s && String.sub s j n = sub then
+            go (j + 1) (acc + 1)
+          else go (j + 1) acc
+    in
+    go 0 0
+  in
+  check_int "one picture per square" ~expected:64
+    ~actual:(count "\027]1337;File=" images);
+  let blank = "QVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=" in
+  check_int "of which 32 are blank, for the empty squares" ~expected:32
+    ~actual:(count blank images);
+  check "the a8 rook's picture starts at the top-left square"
+    (contains ~sub:"\027[1;1H\027]1337;File=" images);
+  check "a picture fills its square"
+    (contains ~sub:"width=11;height=5" images);
+  check "the a1 rook from Black's side is at the top-right"
+    (contains ~sub:"\027[1;78H"
+       (Render.piece_images ~size:5 ~perspective:Color.Black Board.initial));
+  check_int "an empty board gets only blank pictures, which clear old ones"
+    ~expected:64
+    ~actual:(count blank (Render.piece_images Board.empty));
+  ignore half_block;
+
+  (* sizes are clamped *)
+  check_int "a size below the minimum is drawn at the minimum" ~expected:24
+    ~actual:(List.length (board 1));
+  check_int "a size above the maximum is drawn at the maximum" ~expected:96
+    ~actual:(List.length (board 20))
+
+let test_view_move_table () =
+  let played lines =
+    let s, _, _ = run (new_session ()) lines in
+    s
+  in
+  check_string "no moves, no list" ~expected:""
+    ~actual:(View.move_table (new_session ()));
+  check_string "White's move alone, then a full row"
+    ~expected:"  1. e4       e5\n  2. Nf3\n"
+    ~actual:(View.move_table (played [ "e2e4"; "e7e5"; "g1f3" ]));
+  let black_first =
+    Game.of_position
+      (position_of_fen
+         "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1")
+  in
+  check_string "a game starting with Black to move leaves White's place"
+    ~expected:"  1. ...      e5\n  2. Nf3\n"
+    ~actual:
+      (View.move_table
+         (let s, _, _ =
+            run (new_session ~game:black_first ()) [ "e7e5"; "g1f3" ]
+          in
+          s));
+  (* knights out and back: eight moves, four rows *)
+  let shuffle = [ "g1f3"; "g8f6"; "f3g1"; "f6g8" ] in
+  let long = played (shuffle @ shuffle) in
+  check_string "a full list keeps its height and ends with the latest moves"
+    ~expected:"  ...\n  4. Ng1      Ng8\n"
+    ~actual:(View.move_table ~max_rows:2 long);
+  check_int "it is never taller than max_rows" ~expected:3
+    ~actual:(List.length (lines (View.move_table ~max_rows:3 long)))
+
 (* ------------------------------------------------------------------ *)
 (* Runner                                                              *)
 (* ------------------------------------------------------------------ *)
@@ -1138,6 +1300,7 @@ let suite =
          "render: svg" >:: (fun _ -> test_render_svg ());
          "notation: long algebraic" >:: (fun _ -> test_notation_long_algebraic ());
          "notation: error messages" >:: (fun _ -> test_notation_errors ());
+         "notation: standard algebraic" >:: (fun _ -> test_notation_san ());
          "command: parsing" >:: (fun _ -> test_command_parse ());
          "command: errors" >:: (fun _ -> test_command_errors ());
          "command: help and printing" >:: (fun _ -> test_command_help ());
@@ -1150,6 +1313,8 @@ let suite =
          "session: actions" >:: (fun _ -> test_session_actions ());
          "view" >:: (fun _ -> test_view ());
          "view: move list" >:: (fun _ -> test_view_move_list ());
+         "view: move table" >:: (fun _ -> test_view_move_table ());
+         "render: square board" >:: (fun _ -> test_render_square_board ());
          "click" >:: (fun _ -> test_click ());
        ]
 

@@ -50,6 +50,51 @@ val ascii :
     In [Fancy] style every line ends with the ANSI reset sequence before the
     newline, so color never leaks past the diagram. *)
 
+val min_square_size : int
+val max_square_size : int
+
+val square_board :
+  ?size:int ->
+  ?perspective:Color.t ->
+  ?highlights:(Square.t * highlight) list ->
+  ?glyphs:bool ->
+  Board.t ->
+  string
+(** [square_board ?size ?perspective ?highlights ?glyphs b] is a large,
+    colored diagram of [b] laid out as chess sites do. Each square is [size]
+    lines tall and [2 * size + 1] characters wide, which looks square in a
+    terminal, so the board is [8 * size] lines by [8 * (2 * size + 1)]
+    characters. [size] is clamped to [min_square_size] (3) through
+    [max_square_size] (12), and defaults to the smallest.
+
+    The coordinates are printed on the squares rather than beside the
+    board: the rank number in the top-left corner of each square in the
+    left-hand column, the file letter in the bottom-right corner of each
+    square in the bottom row. Each piece is its glyph in the middle of its
+    square; with [~glyphs:false] the squares are left empty, for
+    {!piece_images} to draw over.
+
+    [perspective] and [highlights] work as in {!ascii} with the [Fancy]
+    style. Every line ends in a color reset and ['\n']. *)
+
+val piece_images :
+  ?size:int -> ?perspective:Color.t -> ?top:int -> ?left:int -> Board.t ->
+  string
+(** [piece_images ?size ?perspective ?top ?left b] draws a picture of every
+    piece of [b] ({!Piece_art}) over a {!square_board} of the same [size]
+    and [perspective] whose top-left corner is at line [top] and column
+    [left] of the terminal, both counted from 1 (the default). Each picture
+    fills its square, and its transparent background lets the square's
+    color and coordinates show through. Every empty square gets a blank,
+    transparent picture, because a terminal keeps showing a picture until
+    another replaces it: without one, a piece that moved away would still
+    be drawn on its old square.
+
+    The result is cursor movements and image escapes (iTerm2's inline image
+    protocol), which iTerm2, WezTerm and VS Code's terminal show. Other
+    terminals ignore them, so use it only when the terminal is known to
+    show images. *)
+
 val svg :
   ?perspective:Color.t ->
   ?highlights:(Square.t * highlight) list ->
