@@ -95,9 +95,9 @@ let level_description : Command.level -> string = function
   | Medium -> "medium level: it takes the most material it can"
   | Hard -> "hard level: it takes material and keeps its pieces safe"
 
-(* [settle s] lets the computer move until it is not its turn, which is at
-   most once, since it plays one side. Every function that can make it the
-   computer's turn ends here; that is what keeps the invariant in the .mli.
+(* [computer_plays s] is the computer's move for the side to move, at
+   [s]'s level, whichever side [s.bot] names; [None] when there is no legal
+   move, which means the game is over.
 
    [Bot.choose] picks from the legal moves, so the move is legal and is
    played with [Game.apply_unchecked], as [Engine.play]'s documentation asks
@@ -106,18 +106,25 @@ let level_description : Command.level -> string = function
    [Bot.choose] advances the random state it is given. It is given a copy,
    and the copy goes into the new session, so the old session is untouched:
    the same session given the same command always gives the same result. *)
+let computer_plays s =
+  let rng = Random.State.copy s.rng in
+  match Bot.choose ~strategy:(strategy s.level) ~rng s.game with
+  | None -> None
+  | Some move ->
+      let mover = Game.turn s.game in
+      Some
+        ( { s with game = Game.apply_unchecked s.game move; rng },
+          say [ side mover ^ " plays " ^ Move.to_string move ^ "." ] )
+
+(* [settle s] lets the computer move until it is not its turn, which is at
+   most once, since it plays one side. Every function that can make it the
+   computer's turn ends here; that is what keeps the invariant in the .mli. *)
 let rec settle s =
   if not (computer_to_move s) then (s, nothing)
   else
-    let rng = Random.State.copy s.rng in
-    match Bot.choose ~strategy:(strategy s.level) ~rng s.game with
+    match computer_plays s with
     | None -> (s, nothing) (* no legal moves: the game is over *)
-    | Some move ->
-        let mover = Game.turn s.game in
-        let s = { s with game = Game.apply_unchecked s.game move; rng } in
-        followed_by
-          (s, say [ side mover ^ " plays " ^ Move.to_string move ^ "." ])
-          settle
+    | Some moved -> followed_by moved settle
 
 (* ------------------------------------------------------------------ *)
 (* Commands                                                            *)
@@ -295,6 +302,14 @@ let handle s line =
   match Command.parse line with
   | Ok command -> step s command
   | Error message -> (s, say [ message ])
+
+let computer_move s =
+  let s = { s with selected = None } in
+  if is_over s then (s, say [ game_over_message ])
+  else
+    match computer_plays s with
+    | None -> (s, say [ game_over_message ]) (* not expected: see is_over *)
+    | Some moved -> followed_by moved settle
 
 let clear_selection s = { s with selected = None }
 let load s game = settle { s with game; selected = None }

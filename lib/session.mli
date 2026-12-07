@@ -2,10 +2,12 @@
     shown, and whether the computer plays a side. {b Owner: Amine. Backup:
     Yedidia.}
 
-    A session changes only in response to a {!Command.t}. {!step} takes the
+    A session changes in response to a {!Command.t}. {!step} takes the
     current session and a command and returns the next session together with
     a {!reply}: messages for the player, and {!action}s for the program to
-    carry out.
+    carry out. The few changes that are not commands, such as a loaded game
+    or a computer move asked for by the front end, have their own functions
+    below and reply the same way.
 
     Nothing here reads input, prints, or touches a file. Saving, loading and
     quitting are returned as actions, and [bin/main.ml] performs them, so a
@@ -13,9 +15,10 @@
     disk. What the screen looks like is {!View}'s job; this module decides
     only what happens.
 
-    {b The invariant.} After {!create}, {!step}, {!handle} and {!load},
-    either the game is over or it is the human's turn: whenever it becomes
-    the computer's turn, the computer moves before the function returns. *)
+    {b The invariant.} After {!create}, {!step}, {!handle}, {!computer_move}
+    and {!load}, either the game is over or it is the human's turn: whenever
+    it becomes the computer's turn, the computer moves before the function
+    returns. *)
 
 type t
 (** A session. Immutable, like everything in [lib]: the same session given
@@ -92,6 +95,18 @@ val handle : t -> string -> t * reply
     with {!step}. A line {!Command.parse} rejects, such as a blank line or
     ["undo 2"], leaves [s] unchanged and replies with the reason. A line
     that is not a command name is a move, and is handled as one. *)
+
+val computer_move : t -> t * reply
+(** [computer_move s] has the computer play one move for the side to move,
+    at [s]'s level, whichever side {!bot} names. If that hands the turn to
+    the side the computer plays, it replies as usual, which keeps the
+    invariant. The reply says which move was played, or that the game is
+    over, in which case no move is played. Either way any selected square is
+    cleared.
+
+    This is how a front end lets the computer play both sides: it sets
+    {!bot} to [None] and calls [computer_move] once per move, at whatever
+    pace it likes. *)
 
 val clear_selection : t -> t
 (** [clear_selection s] is [s] with nothing selected. Every command except

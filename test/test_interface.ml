@@ -965,6 +965,70 @@ let test_session_level () =
        (fun seed -> first_move Command.Easy seed <> "d8d4")
        (List.init 10 Fun.id))
 
+(* The computer playing both sides, one move at a time, as the browser
+   does when watching. *)
+let test_session_computer_move () =
+  let s, reply = Session.computer_move (new_session ()) in
+  check_int "computer_move plays one move" ~expected:1
+    ~actual:(Game.ply (Session.game s));
+  check "for White, and says so" (said ~sub:"White plays " reply.messages);
+  check "no action" (reply.actions = []);
+  let s, reply = Session.computer_move s in
+  check_int "then one for Black" ~expected:2
+    ~actual:(Game.ply (Session.game s));
+  check "and says so" (said ~sub:"Black plays " reply.messages);
+  check "with the computer off, it stays off" (Session.bot s = None);
+  (* Each call plays exactly one legal move, until the game ends. *)
+  let rec plays_legally s n =
+    let before = Session.game s in
+    n = 0
+    || Status.is_over (Engine.status before)
+    ||
+    let s, _ = Session.computer_move s in
+    match List.rev (Game.moves (Session.game s)) with
+    | last :: earlier ->
+        List.length earlier = Game.ply before
+        && List.exists (Move.equal last) (Engine.legal_moves before)
+        && plays_legally s (n - 1)
+    | [] -> false
+  in
+  check "forty moves in a row are all legal"
+    (plays_legally (new_session ()) 40);
+  (* Like every command, it uses a copy of the random state. *)
+  let s = new_session ~seed:4 () in
+  check_string "the same session gives the same move twice"
+    ~expected:(played (fst (Session.computer_move s)))
+    ~actual:(played (fst (Session.computer_move s)));
+  (* It plays at the session's level. *)
+  let first_move level seed =
+    let s, _ =
+      Session.create ~level ~rng:(Random.State.make [| seed |]) free_queen
+    in
+    played (fst (Session.computer_move s))
+  in
+  check "at medium it takes the free queen"
+    (List.for_all
+       (fun seed -> first_move Command.Medium seed = "d8d4")
+       (List.init 10 Fun.id));
+  check "at easy not always"
+    (List.exists
+       (fun seed -> first_move Command.Easy seed <> "d8d4")
+       (List.init 10 Fun.id));
+  (* If the computer also plays the side that is then to move, it replies,
+     as after any command. *)
+  let s, _ = Session.computer_move (new_session ~bot:Color.Black ()) in
+  check_int "with the computer playing Black, Black replies" ~expected:2
+    ~actual:(Game.ply (Session.game s));
+  let s, _, _ = run (new_session ()) [ "moves g1" ] in
+  let s, _ = Session.computer_move s in
+  check "the selection is cleared" (Session.selected s = None);
+  let over, _, _ = run (new_session ()) fools_mate in
+  let s, reply = Session.computer_move over in
+  check "nothing is played once the game is over"
+    (Session.game s == Session.game over);
+  check "and the player is told so"
+    (said ~sub:"The game is over" reply.messages)
+
 let test_session_settings () =
   let s = new_session () in
   check "the board starts from White's side"
@@ -1291,6 +1355,7 @@ let suite =
          "session: the computer" >:: (fun _ -> test_session_bot ());
          "session: listing moves" >:: (fun _ -> test_session_moves_list ());
          "session: level" >:: (fun _ -> test_session_level ());
+         "session: computer move" >:: (fun _ -> test_session_computer_move ());
          "session: settings" >:: (fun _ -> test_session_settings ());
          "session: actions" >:: (fun _ -> test_session_actions ());
          "view" >:: (fun _ -> test_view ());
