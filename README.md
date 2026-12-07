@@ -74,8 +74,9 @@ terminal can show them too, once two settings are on (Cmd/Ctrl+Shift+P, then
 
 Open a new terminal afterwards. The program reads these settings and draws
 pictures when they are on; elsewhere, or with `--no-images`, the board is the
-compact one, with the pieces as chess symbols. `--images` forces pictures, for a terminal that can show them but
-is not recognised, such as WezTerm running WSL.
+compact one, with the pieces as chess symbols. `--images` forces pictures,
+for a terminal that can show them but is not recognised, such as WezTerm
+running WSL.
 
 ## Play in the browser
 
