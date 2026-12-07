@@ -43,25 +43,19 @@ type options = {
   images : bool;
 }
 
-(* Whether VS Code's settings turn on terminal images: the user's own, or
-   the project's .vscode/settings.json, which this repository includes so
-   that nobody has to change their own. The project file is looked for in
-   the current directory and the ones above it, as VS Code opens the
-   repository's root. Files are read as text: finding the setting set to
-   true is enough, and a file that cannot be read counts as off. *)
+(* Whether the VS Code user settings file turns on terminal images. It is
+   read as text: finding the setting set to true is enough, and a settings
+   file that cannot be read counts as off. A project's .vscode/settings.json
+   is not read: VS Code only applies it when that folder is the one open,
+   which a program cannot tell, and believing it wrongly would draw a board
+   with no pieces. *)
 let vscode_images_enabled () =
   let home = Option.value (Sys.getenv_opt "HOME") ~default:"" in
-  let rec project_settings dir =
-    let here = Filename.concat dir ".vscode/settings.json" in
-    let parent = Filename.dirname dir in
-    here :: (if parent = dir then [] else project_settings parent)
-  in
   let settings =
     [
       home ^ "/Library/Application Support/Code/User/settings.json";
       home ^ "/.config/Code/User/settings.json";
     ]
-    @ project_settings (Sys.getcwd ())
   in
   let squeeze s =
     String.concat "" (String.split_on_char ' ' s)

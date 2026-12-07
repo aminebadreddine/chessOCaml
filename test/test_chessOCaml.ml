@@ -300,9 +300,9 @@ let test_game () =
       [ "g1f3"; "g8f6"; "f3g1"; "f6g8" ]
   in
   check_int "a repeated position is counted twice" ~expected:2
-    ~actual:(Game.repetition_count repeated);
+    ~actual:(Rules.repetition_count repeated);
   check_int "an unrepeated position is counted once" ~expected:1
-    ~actual:(Game.repetition_count (Game.create ()));
+    ~actual:(Rules.repetition_count (Game.create ()));
   check "fifty moves have not passed"
     (not (Game.is_fifty_move_draw (Game.create ())))
 
@@ -1527,10 +1527,14 @@ let test_rule_edge_cases () =
   status_is "so the third time is a draw"
     (Status.Draw Status.Threefold_repetition) g;
   let shuffle = [ "e1e2"; "e8e7"; "e2e1"; "e7e8" ] in
-  let g = play_from "4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1" ("d7d5" :: shuffle @ shuffle) in
+  let g =
+    play_from "4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1"
+      ("d7d5" :: shuffle @ shuffle)
+  in
   check_int "an en passant capture that could be made does" ~expected:2
     ~actual:(Rules.repetition_count g);
-  status_is "so the same placement twice more is not yet a draw" Status.Ongoing g;
+  status_is "so the same placement twice more is not yet a draw"
+    Status.Ongoing g;
 
   (* positions where nobody can mate *)
   let dead fen = Rules.is_insufficient_material (pos_of_fen fen) in
@@ -1565,7 +1569,8 @@ let test_rule_edge_cases () =
   check_int "a promotion resets the count" ~expected:0
     ~actual:
       (Position.halfmove_clock
-         (Game.position (play_from "8/P3k3/8/8/8/8/8/4K3 w - - 40 60" [ "a7a8q" ])))
+         (Game.position
+            (play_from "8/P3k3/8/8/8/8/8/4K3 w - - 40 60" [ "a7a8q" ])))
 
 (* ------------------------------------------------------------------ *)
 (* Runner                                                              *)

@@ -56,6 +56,22 @@ Options go after `--`, as in `dune exec chessOCaml -- --bot black`:
 | `--delay SECONDS` | with `--watch`, the pause between moves (0.8 by default) |
 | `--images`, `--no-images` | draw the pieces as pictures, or as symbols, whatever the terminal seems to support |
 
+### Pictures of the pieces
+
+In iTerm2 and WezTerm the pieces are drawn as pictures with no setup. VS Code's
+terminal can show them too, once two settings are on (Cmd/Ctrl+Shift+P, then
+"Preferences: Open User Settings (JSON)"):
+
+```json
+"terminal.integrated.enableImages": true,
+"terminal.integrated.gpuAcceleration": "on",
+```
+
+Open a new terminal afterwards. The program reads these settings and draws
+pictures when they are on; elsewhere, or with `--no-images`, the pieces are
+symbols. `--images` forces pictures, for a terminal that can show them but
+is not recognised, such as WezTerm running WSL.
+
 ## Play in the browser
 
 The same game also runs in a web page, compiled to JavaScript with

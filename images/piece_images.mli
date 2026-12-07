@@ -17,9 +17,9 @@ val draw :
     number in the top-left cell of each square in the left-hand column, the
     file letter in the bottom-right cell of each square in the bottom row,
     each placed exactly on the square's diagonal. Every empty square gets a
-    blank, transparent picture, because a terminal keeps showing a picture until another
-    replaces it: without one, a piece that moved away would still be drawn
-    on its old square.
+    blank, transparent picture, because a terminal keeps showing a picture
+    until another replaces it: without one, a piece that moved away would
+    still be drawn on its old square.
 
     The result is cursor movements and image escapes (iTerm2's inline image
     protocol), which iTerm2, WezTerm and VS Code's terminal show. Other

@@ -1269,6 +1269,40 @@ let test_render_square_board () =
   check_int "a size above the maximum is drawn at the maximum" ~expected:96
     ~actual:(List.length (board 20))
 
+(* Expected sentences are worked out by hand from each position. *)
+let test_view_describe_move () =
+  let says name fen text ~expected =
+    check_string ("describe: " ^ name) ~expected
+      ~actual:
+        (View.describe_move (position_of_fen fen)
+           (Option.get (Move.of_string text)))
+  in
+  let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" in
+  says "a quiet move" start "g1f3"
+    ~expected:"Nf3: the knight moves from g1 to f3.";
+  says "a capture"
+    "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2" "e4d5"
+    ~expected:"exd5: the pawn on e4 takes the pawn on d5.";
+  says "a capture with check"
+    "rnbqkbnr/pppp1ppp/8/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 0 3" "c4f7"
+    ~expected:"Bxf7+: the bishop on c4 takes the pawn on f7, check.";
+  says "en passant names the pawn beside it, not the empty square"
+    "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1" "e5d6"
+    ~expected:"exd6: the pawn on e5 takes the pawn on d5 en passant.";
+  let castles = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1" in
+  says "castling short" castles "e1g1" ~expected:"O-O: castles kingside.";
+  says "castling long" castles "e1c1" ~expected:"O-O-O: castles queenside.";
+  says "a promotion" "4k3/P7/8/8/8/8/8/4K3 w - - 0 1" "a7a8q"
+    ~expected:
+      "a8=Q+: the pawn moves from a7 to a8 and becomes a queen, check.";
+  says "a promotion that captures" "1r2k3/P7/8/8/8/8/8/4K3 w - - 0 1" "a7b8q"
+    ~expected:
+      "axb8=Q+: the pawn on a7 takes the rook on b8 and becomes a queen, \
+       check.";
+  says "checkmate"
+    "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3 0 2" "d8h4"
+    ~expected:"Qh4#: the queen moves from d8 to h4, checkmate."
+
 let test_view_move_list () =
   let played lines =
     let s, _, _ = run (new_session ()) lines in
@@ -1377,6 +1411,7 @@ let suite =
          "session: actions" >:: (fun _ -> test_session_actions ());
          "view" >:: (fun _ -> test_view ());
          "view: move list" >:: (fun _ -> test_view_move_list ());
+         "view: describing a move" >:: (fun _ -> test_view_describe_move ());
          "render: square board" >:: (fun _ -> test_render_square_board ());
          "images: pieces" >:: (fun _ -> test_piece_images ());
          "click" >:: (fun _ -> test_click ());

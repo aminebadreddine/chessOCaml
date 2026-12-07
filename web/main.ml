@@ -314,10 +314,13 @@ let move_messages before after =
     [ "Took back " ^ String.concat ", " undone ^ "." ]
   else []
 
-(* Session reports the computer's moves as "Black plays g8f6."; the move
+(* Session reports the computer's moves as "Black plays g8f6." (see
+   [computer_plays] in session.ml, which points back here); the move
    descriptions say the same, better, so those lines are left out. *)
 let is_move_report line =
-  let ends_with_dot = String.length line > 0 && line.[String.length line - 1] = '.' in
+  let ends_with_dot =
+    String.length line > 0 && line.[String.length line - 1] = '.'
+  in
   match String.split_on_char ' ' line with
   | [ ("White" | "Black"); "plays"; move ] when ends_with_dot ->
       Move.of_string (String.sub move 0 (String.length move - 1)) <> None
@@ -330,10 +333,18 @@ let ending_messages before after =
   else []
 
 (* Every change to the game goes through here, the computer's moves while
-   watching included. *)
-let rec carry_out (s, (reply : Session.reply)) =
+   watching included. [~new_game] marks a new game: like a loaded one, it
+   replaces the game rather than adding or taking back moves, even when the
+   move lists happen to line up, and Session's own message says what
+   happened, so the moves are not described. *)
+let rec carry_out ?(new_game = false) (s, (reply : Session.reply)) =
   pending_promotion := None;
   let before = !session in
+  let loaded =
+    List.exists
+      (function Session.Load _ -> true | _ -> false)
+      reply.actions
+  in
   let s, results =
     List.fold_left
       (fun (s, acc) action ->
@@ -343,7 +354,9 @@ let rec carry_out (s, (reply : Session.reply)) =
   in
   show_messages
     (List.filter (fun m -> not (is_move_report m)) reply.messages
-    @ results @ move_messages before s @ ending_messages before s);
+    @ results
+    @ (if new_game || loaded then [] else move_messages before s)
+    @ ending_messages before s);
   session := s;
   remember s;
   redraw ();
@@ -384,6 +397,7 @@ let step command =
   let s, reply = Session.step !session command in
   match command with
   | Flip -> carry_out (s, { reply with messages = [] })
+  | New -> carry_out ~new_game:true (s, reply)
   | _ -> carry_out (s, reply)
 
 (* A line that is not a command is left to Session, so its explanation of

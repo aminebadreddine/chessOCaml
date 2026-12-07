@@ -46,7 +46,6 @@ let legal_moves_from (pos : Position.t) (sq : Square.t) : Move.t list =
 let is_legal (pos : Position.t) (move : Move.t) : bool =
   List.exists (Move.equal move) (legal_moves_from pos move.from)
 
-(* only kings left, or kings + one bishop/knight total *)
 (* only kings left, kings + one knight, or kings + bishops that all stand on
    one color of square (any number, either side): a bishop never leaves its
    color, so none of them can ever cover the other color, and no mate is

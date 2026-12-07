@@ -112,6 +112,8 @@ let computer_plays s =
   | None -> None
   | Some move ->
       let mover = Game.turn s.game in
+      (* web/main.ml recognises this exact wording ("White plays e2e4.")
+         to replace it with a fuller description: change both together. *)
       Some
         ( { s with game = Game.apply_unchecked s.game move; rng },
           say [ side mover ^ " plays " ^ Move.to_string move ^ "." ] )

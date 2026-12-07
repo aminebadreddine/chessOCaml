@@ -57,11 +57,6 @@ val apply_unchecked : t -> Move.t -> t
 val undo : t -> t option
 (** [undo g] is the game one move earlier, or [None] at the start. *)
 
-val repetition_count : t -> int
-(** [repetition_count g] is how many times the current position has occurred in
-    this game, counting the present occurrence. Three means a draw may be
-    claimed. Comparison is by {!Position.same_position}. *)
-
 val is_fifty_move_draw : t -> bool
 (** [is_fifty_move_draw g] is whether 100 plies have passed with no capture and
     no pawn move. *)

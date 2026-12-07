@@ -1,4 +1,5 @@
-(* GENERATED FILE: do not edit by hand.
+(* GENERATED FILE: do not edit by hand. Made by
+   images/tools/make_coordinate_art.py; change that and run it again.
 
    Pictures of the board's coordinates, one terminal cell each (a 40 by 80
    pixel PNG, as a cell is twice as tall as it is wide), in black Avenir Next

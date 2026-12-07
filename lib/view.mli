@@ -48,7 +48,7 @@ val describe_move : Position.t -> Move.t -> string
 (** [describe_move pos move] is [move], played in [pos], in standard
     algebraic notation followed by what it does, for a message:
     ["Nf3: the knight moves from g1 to f3."],
-    ["Bxf7: the bishop on c4 takes the pawn on f7, check."],
+    ["Bxf7+: the bishop on c4 takes the pawn on f7, check."],
     ["exd6: the pawn on e5 takes the pawn on d5 en passant."],
     ["O-O: castles kingside."],
     ["e8=Q: the pawn moves from e7 to e8 and becomes a queen."] or
