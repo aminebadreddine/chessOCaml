@@ -9,7 +9,7 @@ and needs two more packages.
 | | |
 |---|---|
 | Operating system | macOS or Linux. Not tested on Windows; WSL should work. |
-| OCaml | 4.14 or later. Built and tested on 4.14 and 5.x. |
+| OCaml |  Built and tested on 5.3. |
 | Dune | 3.24 or later (`dune-project` declares `(lang dune 3.24)`). |
 | opam | 2.1 or later. |
 
