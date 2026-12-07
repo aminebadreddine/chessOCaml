@@ -21,7 +21,7 @@ If you do not have opam, follow
 From the directory this file is in:
 
 ```
-opam switch create . ocaml-base-compiler.5.2.0
+opam switch create . ocaml-base-compiler.5.3.0
 eval $(opam env)
 opam install . --deps-only --with-test
 ```
@@ -201,15 +201,8 @@ report would not find the coverage files.
 These instructions were followed from scratch — new clone, new opam switch —
 by someone other than their author:
 
-<!-- Fill in before submitting. Example:
-  Name:           Xavier Blake-Forbes
-  Operating system: macOS 15.2 (Apple silicon)
-  OCaml version:  5.2.0
-  Date:           2026-12-07
-  Result:         Build, tests and a game all worked as written above.
--->
 
-- Name: Yedidia Alebachew
+- Name: Shehroze Kiani
 - Operating system: MacOS
 - OCaml version:version 5.3.0
 - Date: 12/07/2026
