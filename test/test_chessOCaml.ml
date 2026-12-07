@@ -1365,7 +1365,8 @@ let test_rules_more () =
 
   (* single check from the e8 rook: move the king, block, or capture *)
   let rook_check = pos_of_fen "k3r2R/8/8/8/R7/8/P7/4K3 w - - 0 1" in
-  check "the king can step out of check" (Rules.is_legal rook_check (mv "e1d1"));
+  check "the king can step out of check"
+    (Rules.is_legal rook_check (mv "e1d1"));
   check "the king cant stay on the file"
     (not (Rules.is_legal rook_check (mv "e1e2")));
   check "another piece can block" (Rules.is_legal rook_check (mv "a4e4"));
@@ -1389,7 +1390,8 @@ let test_rules_more () =
   in
   status_is "scholar's mate is checkmate for black"
     (Status.Checkmate Color.Black) scholars;
-  check "black has no legal moves" (Rules.legal_moves (Game.position scholars) = []);
+  check "black has no legal moves"
+    (Rules.legal_moves (Game.position scholars) = []);
 
   (* queen on h5 checks the black king through f7 *)
   let black_check = play_from start [ "e2e4"; "f7f6"; "d1h5" ] in
@@ -1670,7 +1672,6 @@ let tests =
     ("game accessors", test_game_accessors);
     ("insufficient material: bishop", test_insufficient_bishop);
     ("bot: full games", test_bot_full_games);
-    ("rules: castling and en passant", test_rules_special);
     ("rules: castling and en passant", test_rules_special);
     ("rules: escaping check", test_rules_more);
     ("perft: tricky positions", test_perft_special);
