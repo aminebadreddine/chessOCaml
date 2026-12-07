@@ -91,17 +91,18 @@ its emoji font, which ignores the text color and makes both sides look alike.
 ## What the tests should print
 
 ```
-Ran: 23 tests in: 0.33 seconds.
-OK
 Ran: 1 tests in: 0.11 seconds.
 OK
-Ran: 26 tests in: 1.12 seconds.
+Ran: 24 tests in: 0.17 seconds.
 OK
-Ran: 8 tests in: 2.59 seconds.
+Ran: 27 tests in: 0.59 seconds.
+OK
+Ran: 8 tests in: 1.33 seconds.
 OK
 ```
 
-Those are the interface, save-format, engine and property-based suites. An
+Those are the save-format, interface, engine and property-based suites; dune
+may run them in parallel, so the blocks can come in any order. An
 end-to-end test of the program also runs and prints nothing when it passes.
 Dune caches results, so a second `dune test` is silent — use `dune test --force`.
 
