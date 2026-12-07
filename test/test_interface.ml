@@ -1342,75 +1342,68 @@ let test_view_move_list () =
   check_int "a list that fits is left whole" ~expected:4
     ~actual:(List.length (View.move_list ~max_rows:4 long))
 
-(* Pieces drawn with block characters on the square board. The pictures
-   here are made up, so the expected colors can be worked out by hand: the
-   square board's own colors are 180 (light) and 137 (dark), white is 231
-   and black 16. *)
-let test_render_square_pictures () =
-  let one_square sq_name =
-    (* A board with only a white rook, on [sq_name]. *)
+(* The pixel art pieces, and the square board drawing them. *)
+let test_pixel_art () =
+  let kinds = Piece.[ Pawn; Knight; Bishop; Rook; Queen; King ] in
+  List.iter
+    (fun w ->
+      List.iter
+        (fun kind ->
+          let d = Pixel_art.drawing kind w in
+          let name = Printf.sprintf "%c at width %d" (Piece.kind_to_char kind) w in
+          check_int (name ^ " is one dot taller than wide") ~expected:(w + 1)
+            ~actual:(Array.length d);
+          check (name ^ " has every row as wide as asked")
+            (Array.for_all (fun row -> Array.length row = w) d);
+          check (name ^ " stands on the bottom row")
+            (Array.exists (( <> ) Pixel_art.Empty) d.(w)))
+        kinds)
+    Pixel_art.widths;
+  check "there is no drawing 6 dots wide"
+    (match Pixel_art.drawing Pawn 6 with
+    | exception Invalid_argument _ -> true
+    | _ -> false);
+  let box w h kind = Pixel_art.fit kind ~width:w ~height:h in
+  check "a box that is exactly a drawing's size holds that drawing"
+    (box 7 8 Rook = Pixel_art.drawing Rook 7);
+  let wide = box 9 8 King in
+  check "a wider box centers the drawing, leaving the outer columns empty"
+    (Array.for_all (fun row -> row.(0) = Pixel_art.Empty && row.(8) = Pixel_art.Empty) wide
+    && Array.map (fun row -> Array.sub row 1 7) wide = Pixel_art.drawing King 7);
+  let tall = box 7 10 Pawn in
+  check "a taller box leaves the top rows empty and stands on the bottom"
+    (Array.sub tall 2 8 = Pixel_art.drawing Pawn 7
+    && Array.for_all (( = ) Pixel_art.Empty) tall.(0));
+  (* size 12: 23 by 24 dots, the 11-dot drawing at twice the size *)
+  let big = box 23 24 Queen and q = Pixel_art.drawing Queen 11 in
+  check "a box over twice as wide doubles the 11-dot drawing"
+    (List.for_all
+       (fun (r, c) -> big.(r).(c) = q.(r / 2).(c / 2))
+       (List.concat_map
+          (fun r -> List.init 22 (fun c -> (r, c)))
+          (List.init 24 Fun.id)));
+  check "a box too small for any drawing is empty"
+    (Array.for_all (Array.for_all (( = ) Pixel_art.Empty)) (box 4 5 King));
+
+  let a1_rook =
     Board.set Board.empty
-      (Option.get (Square.of_string sq_name))
+      (Option.get (Square.of_string "a1"))
       (Some { Piece.color = White; kind = Rook })
   in
-  let solid_white : Render.picture =
-   fun _ ~width ~height -> Array.make_matrix height width (1., 1.)
-  in
-  (* Covered black on even rows of dots, empty on odd ones. The picture
-     starts one dot below the square's top, so every cell holds an odd row
-     above an even one: the square's color over black. *)
-  let stripes : Render.picture =
-   fun _ ~width ~height ->
-    Array.init height (fun row ->
-        Array.make width (if row mod 2 = 0 then (1., 0.) else (0., 0.)))
-  in
-  let asked = ref [] in
-  let recording : Render.picture =
-   fun _ ~width ~height ->
-    asked := (width, height) :: !asked;
-    Array.make_matrix height width (0., 0.)
-  in
-  let a1 = one_square "a1" in
-  let drawn = Render.square_board ~size:3 ~pictures:solid_white a1 in
-  check "a solid white picture paints white cells"
-    (contains ~sub:"\027[48;5;231m " drawn);
-  check "pictures replace the glyph"
-    (not (contains ~sub:"\u{2656}" drawn));
+  let drawn = Render.square_board ~size:4 ~pixel_art:true a1_rook in
+  check "pixel art is drawn with half blocks" (contains ~sub:"\u{2580}" drawn);
+  check "pixel art replaces the glyph" (not (contains ~sub:"\u{2656}" drawn));
+  check "a white piece's body is white" (contains ~sub:"\027[48;5;231m" drawn);
   check "the coordinates are still printed"
     (contains ~sub:"\027[1m1\027[22m" drawn
     && contains ~sub:"\027[1ma\027[22m" drawn);
-  let striped = Render.square_board ~size:3 ~pictures:stripes a1 in
-  check "two dots in one cell: the dark square above, black below"
-    (contains ~sub:"\027[48;5;16m\027[38;5;137m\u{2580}" striped);
-  ignore (Render.square_board ~size:5 ~pictures:recording a1);
-  check "a size 5 square asks for a picture 9 dots on each side"
-    (!asked = [ (9, 9) ]);
-  asked := [];
-  ignore (Render.square_board ~size:5 ~pictures:recording Board.empty);
-  check "an empty board asks for no pictures" (!asked = []);
-  ignore
-    (Render.square_board ~size:5 ~glyphs:false ~pictures:recording a1);
-  check "without glyphs, pictures are ignored too" (!asked = [])
-
-(* The pieces' dots, scaled to a square. *)
-let test_piece_dots () =
-  let open ChessOCaml_images in
-  let pawn color = { Piece.color; kind = Pawn } in
-  let dots = Piece_dots.picture (pawn White) ~width:9 ~height:9 in
-  check_int "as many rows as asked" ~expected:9 ~actual:(Array.length dots);
-  check "and as many dots in each"
-    (Array.for_all (fun row -> Array.length row = 9) dots);
-  let coverage (c, _) = c and lightness (_, l) = l in
-  check "a pawn leaves the top corners empty"
-    (coverage dots.(0).(0) = 0. && coverage dots.(0).(8) = 0.);
-  check "and covers the middle of its base" (coverage dots.(8).(4) > 0.5);
-  check "a white pawn is light inside" (lightness dots.(6).(4) > 0.5);
-  let black = Piece_dots.picture (pawn Black) ~width:9 ~height:9 in
-  check "a black pawn is dark inside" (lightness black.(6).(4) < 0.5);
-  check "every dot is between 0 and 1"
-    (Array.for_all
-       (Array.for_all (fun (c, l) -> c >= 0. && c <= 1. && l >= 0. && l <= 1.))
-       dots)
+  check "without glyphs there is no pixel art either"
+    (not
+       (contains ~sub:"\u{2580}"
+          (Render.square_board ~size:4 ~glyphs:false ~pixel_art:true a1_rook)));
+  check "pixel art keeps the board's size"
+    (List.length (lines (Render.square_board ~size:4 ~pixel_art:true Board.initial))
+     = 32)
 
 (* Pictures of the pieces, drawn over the square board. *)
 let test_piece_images () =
@@ -1484,9 +1477,7 @@ let suite =
          "view: describing a move" >:: (fun _ -> test_view_describe_move ());
          "render: square board" >:: (fun _ -> test_render_square_board ());
          "images: pieces" >:: (fun _ -> test_piece_images ());
-         "render: square board pictures"
-         >:: (fun _ -> test_render_square_pictures ());
-         "images: piece dots" >:: (fun _ -> test_piece_dots ());
+         "pixel art" >:: (fun _ -> test_pixel_art ());
          "click" >:: (fun _ -> test_click ());
        ]
 

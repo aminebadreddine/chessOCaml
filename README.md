@@ -23,8 +23,8 @@ window (when it fits), with the moves so far in standard notation
 (`1. e4 e5`) under it.
 Terminals that can show pictures (iTerm2, WezTerm, VS Code with
 `terminal.integrated.enableImages` on) draw the pieces as pictures; every
-other terminal, Windows Terminal and macOS Terminal included, draws the
-same pieces out of block characters, so they fill their squares there too.
+other terminal, Windows Terminal and macOS Terminal included, draws them as
+pixel art made of block characters, so they fill their squares there too.
 
 `--bot`, `--level` and `--watch` skip the questions, and so does input that
 is not typed at a terminal, such as a file piped in.
@@ -56,7 +56,7 @@ Options go after `--`, as in `dune exec chessOCaml -- --bot black`:
 | `--watch` | watch the computer play both sides |
 | `--white-bot S`, `--black-bot S` | with `--watch`, how the computer plays that side: `random`, `greedy` or `avoid` (the default) |
 | `--delay SECONDS` | with `--watch`, the pause between moves (0.8 by default) |
-| `--images`, `--no-images` | draw the pieces as pictures, or with block characters, whatever the terminal seems to support |
+| `--images`, `--no-images` | draw the pieces as pictures, or as pixel art, whatever the terminal seems to support |
 
 ### Pictures of the pieces
 
@@ -71,11 +71,11 @@ terminal can show them too, once two settings are on (Cmd/Ctrl+Shift+P, then
 
 Open a new terminal afterwards. The program reads these settings and draws
 pictures when they are on; elsewhere, or with `--no-images`, the pieces are
-drawn with the block character `▀`, two colored dots to a character: the
-same pieces, coarser, and as large as their squares. `--images` forces
-pictures, for a terminal that can show them but is not recognised, such as
-WezTerm running WSL. The small board, used when the window is too small
-for the large one, shows each piece as a chess symbol.
+pixel art, drawn by hand for each size of square and printed with the block
+character `▀`, two colored dots to a character. `--images` forces pictures,
+for a terminal that can show them but is not recognised, such as WezTerm
+running WSL. The small board, used when the window is too small for the
+large one, shows each piece as a chess symbol.
 
 ## Play in the browser
 
@@ -224,8 +224,7 @@ covered.
 ## License
 
 The code is under the MIT license. The pictures of the pieces that the
-terminal draws (`images/piece_art.ml`, and `images/piece_pixels.ml` made
-from them) are not ours: they are Colin M.L.
+terminal draws (`images/piece_art.ml`) are not ours: they are Colin M.L.
 Burnett's "cburnett" set, under the GNU GPL version 2 or later (see
 [AUTHORS.md](AUTHORS.md)). They live in their own library,
 `chessOCaml_images`, which only the terminal program uses; the `chessOCaml`

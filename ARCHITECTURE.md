@@ -26,6 +26,7 @@ before you write anything.
   Command              what a typed line asks for      ("undo", "save x")
   Notation             text  ->  a move                ("e2e4")
   Render               a board  ->  text to display
+  Pixel_art            a piece  ->  a drawing in dots, for Render
   Persist              a game  <->  a save file
   Bot                  a position  ->  the computer's move
   ─────────────────────────────────────────────────────────── talking
@@ -55,6 +56,7 @@ untangling one late costs a day.
 |---|---|
 | add a command the player can type | `Command`, then `Session` |
 | change what the board looks like | `Render` |
+| change how the pieces look in a terminal without pictures | `Pixel_art` |
 | accept a new way of writing a move | `Notation` |
 | change what the screen shows around the board | `View` |
 | change what clicking the board does in the browser | `Click` |
