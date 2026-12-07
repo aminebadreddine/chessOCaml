@@ -141,8 +141,8 @@ A bad option is refused with status 2.
                     How the computer plays White with --watch (default avoid)
     --black-bot {random|greedy|avoid}
                     How the computer plays Black with --watch (default avoid)
-    --images        With --watch, draw pieces as pictures (iTerm2, WezTerm, VS Code)
-    --no-images     With --watch, draw pieces as symbols, not pictures
+    --images        Draw pieces as pictures (iTerm2, WezTerm, VS Code)
+    --no-images     Draw pieces as symbols, not pictures
     --delay SECONDS Pause between moves with --watch (default 0.8)
     -help           Display this list of options
     --help          Display this list of options

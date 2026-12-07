@@ -1015,31 +1015,6 @@ let test_session_actions () =
   check_int "after a load the computer moves if it is its turn" ~expected:2
     ~actual:(Game.ply (Session.game s))
 
-let test_view_move_list () =
-  let lines s = String.concat " | " (View.move_list s) in
-  check_string "no moves, no lines" ~expected:""
-    ~actual:(lines (new_session ()));
-  let s, _, _ = run (new_session ()) [ "e2e4" ] in
-  check_string "White's first move" ~expected:"1. e2e4" ~actual:(lines s);
-  let s, _, _ = run (new_session ()) [ "e2e4"; "e7e5"; "g1f3" ] in
-  check_string "a line per move number" ~expected:"1. e2e4 e7e5 | 2. g1f3"
-    ~actual:(lines s);
-  let s, _, _ = run s [ "undo" ] in
-  check_string "undo takes the move off the list" ~expected:"1. e2e4 e7e5"
-    ~actual:(lines s);
-  (* A game loaded at move 5 with Black to move. *)
-  let black_first =
-    new_session
-      ~game:
-        (Game.of_position
-           (position_of_fen
-              "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 5"))
-      ()
-  in
-  let s, _, _ = run black_first [ "e7e5"; "g1f3"; "b8c6" ] in
-  check_string "a game starting with Black is numbered from its move"
-    ~expected:"5... e7e5 | 6. g1f3 b8c6" ~actual:(lines s)
-
 (* ------------------------------------------------------------------ *)
 (* Click                                                               *)
 (* ------------------------------------------------------------------ *)
@@ -1179,7 +1154,6 @@ let test_render_square_board () =
     |> List.map chars
   in
   let at rows line col = List.nth (List.nth rows line) col in
-  let half_block = "\u{2580}" in
 
   (* size 3: glyphs *)
   let w3 = board 3 in
@@ -1218,8 +1192,55 @@ let test_render_square_board () =
   check "without glyphs the squares are empty but keep their coordinates"
     (at bare 2 5 = " " && at bare 0 0 = "8");
 
-  (* pictures *)
-  let images = Render.piece_images ~size:5 Board.initial in
+  (* sizes are clamped *)
+  check_int "a size below the minimum is drawn at the minimum" ~expected:24
+    ~actual:(List.length (board 1));
+  check_int "a size above the maximum is drawn at the maximum" ~expected:96
+    ~actual:(List.length (board 20))
+
+let test_view_move_list () =
+  let played lines =
+    let s, _, _ = run (new_session ()) lines in
+    s
+  in
+  let joined lines = String.concat " | " lines in
+  check_string "no moves, no lines" ~expected:""
+    ~actual:(joined (View.move_list (new_session ())));
+  check_string "White's move alone, then a full row"
+    ~expected:"  1. e4       e5 |   2. Nf3"
+    ~actual:(joined (View.move_list (played [ "e2e4"; "e7e5"; "g1f3" ])));
+  let s, _, _ = run (played [ "e2e4"; "e7e5"; "g1f3" ]) [ "undo" ] in
+  check_string "undo takes the move off the list" ~expected:"  1. e4       e5"
+    ~actual:(joined (View.move_list s));
+  (* A game loaded at move 5 with Black to move. *)
+  let black_first =
+    Game.of_position
+      (position_of_fen
+         "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 5")
+  in
+  let s, _, _ =
+    run (new_session ~game:black_first ()) [ "e7e5"; "g1f3"; "b8c6" ]
+  in
+  check_string "a game starting with Black is numbered from its move"
+    ~expected:"  5. ...      e5 |   6. Nf3      Nc6"
+    ~actual:(joined (View.move_list s));
+  (* knights out and back: eight moves, four rows *)
+  let shuffle = [ "g1f3"; "g8f6"; "f3g1"; "f6g8" ] in
+  let long = played (shuffle @ shuffle) in
+  check_int "without max_rows every row is listed" ~expected:4
+    ~actual:(List.length (View.move_list long));
+  check_string "a full list keeps its height and ends with the latest moves"
+    ~expected:"  ... |   4. Ng1      Ng8"
+    ~actual:(joined (View.move_list ~max_rows:2 long));
+  check_int "it is never taller than max_rows" ~expected:3
+    ~actual:(List.length (View.move_list ~max_rows:3 long));
+  check_int "a list that fits is left whole" ~expected:4
+    ~actual:(List.length (View.move_list ~max_rows:4 long))
+
+(* Pictures of the pieces, drawn over the square board. *)
+let test_piece_images () =
+  let open ChessOCaml_images in
+  let images = Piece_images.draw ~size:5 Board.initial in
   let count sub s =
     let n = String.length sub in
     let rec go i acc =
@@ -1243,49 +1264,10 @@ let test_render_square_board () =
     (contains ~sub:"width=11;height=5" images);
   check "the a1 rook from Black's side is at the top-right"
     (contains ~sub:"\027[1;78H"
-       (Render.piece_images ~size:5 ~perspective:Color.Black Board.initial));
+       (Piece_images.draw ~size:5 ~perspective:Color.Black Board.initial));
   check_int "an empty board gets only blank pictures, which clear old ones"
     ~expected:64
-    ~actual:(count blank (Render.piece_images Board.empty));
-  ignore half_block;
-
-  (* sizes are clamped *)
-  check_int "a size below the minimum is drawn at the minimum" ~expected:24
-    ~actual:(List.length (board 1));
-  check_int "a size above the maximum is drawn at the maximum" ~expected:96
-    ~actual:(List.length (board 20))
-
-let test_view_move_table () =
-  let played lines =
-    let s, _, _ = run (new_session ()) lines in
-    s
-  in
-  check_string "no moves, no list" ~expected:""
-    ~actual:(View.move_table (new_session ()));
-  check_string "White's move alone, then a full row"
-    ~expected:"  1. e4       e5\n  2. Nf3\n"
-    ~actual:(View.move_table (played [ "e2e4"; "e7e5"; "g1f3" ]));
-  let black_first =
-    Game.of_position
-      (position_of_fen
-         "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1")
-  in
-  check_string "a game starting with Black to move leaves White's place"
-    ~expected:"  1. ...      e5\n  2. Nf3\n"
-    ~actual:
-      (View.move_table
-         (let s, _, _ =
-            run (new_session ~game:black_first ()) [ "e7e5"; "g1f3" ]
-          in
-          s));
-  (* knights out and back: eight moves, four rows *)
-  let shuffle = [ "g1f3"; "g8f6"; "f3g1"; "f6g8" ] in
-  let long = played (shuffle @ shuffle) in
-  check_string "a full list keeps its height and ends with the latest moves"
-    ~expected:"  ...\n  4. Ng1      Ng8\n"
-    ~actual:(View.move_table ~max_rows:2 long);
-  check_int "it is never taller than max_rows" ~expected:3
-    ~actual:(List.length (lines (View.move_table ~max_rows:3 long)))
+    ~actual:(count blank (Piece_images.draw Board.empty))
 
 (* ------------------------------------------------------------------ *)
 (* Runner                                                              *)
@@ -1313,8 +1295,8 @@ let suite =
          "session: actions" >:: (fun _ -> test_session_actions ());
          "view" >:: (fun _ -> test_view ());
          "view: move list" >:: (fun _ -> test_view_move_list ());
-         "view: move table" >:: (fun _ -> test_view_move_table ());
          "render: square board" >:: (fun _ -> test_render_square_board ());
+         "images: pieces" >:: (fun _ -> test_piece_images ());
          "click" >:: (fun _ -> test_click ());
        ]
 

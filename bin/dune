@@ -1,4 +1,4 @@
 (executable
  (public_name chessOCaml)
  (name main)
- (libraries chessOCaml unix))
+ (libraries chessOCaml chessOCaml_images unix))

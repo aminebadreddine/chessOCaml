@@ -176,12 +176,14 @@ let fancy =
    so they read on either.
 
    Terminals that can show images draw the pieces as pictures instead of
-   glyphs: see [piece_images]. *)
+   glyphs, over a board drawn without them: [square_layout] says where
+   each square is so that the pictures line up. *)
 
 let min_square_size = 3
 let max_square_size = 12
 let clamp_size size = max min_square_size (min max_square_size size)
 let square_width size = (2 * size) + 1
+let square_dimensions size = (clamp_size size, square_width (clamp_size size))
 
 let square_color sq =
   if (Square.file sq + Square.rank sq) mod 2 = 0 then dark_square
@@ -254,46 +256,12 @@ let square_board ?(size = min_square_size) ?(perspective = Color.White)
     ranks;
   Buffer.contents buf
 
-(* The number of bytes [b64] decodes to. *)
-let decoded_length b64 =
-  let n = String.length b64 in
-  let padding =
-    (if n > 0 && b64.[n - 1] = '=' then 1 else 0)
-    + if n > 1 && b64.[n - 2] = '=' then 1 else 0
-  in
-  (n / 4 * 3) - padding
-
-(* iTerm2's inline image escape, also understood by WezTerm and by VS
-   Code's terminal: show the base64 image [b64] in a box [width] cells wide
-   and [height] lines tall at the cursor. *)
-let inline_image ~width ~height b64 =
-  Printf.sprintf
-    "\027]1337;File=inline=1;size=%d;width=%d;height=%d;preserveAspectRatio=0:%s\007"
-    (decoded_length b64) width height b64
-
-(* A 1 by 1 pixel PNG, fully transparent. *)
-let blank_png =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII="
-
-let piece_images ?(size = min_square_size) ?(perspective = Color.White)
-    ?(top = 1) ?(left = 1) b =
+let square_layout ?(size = min_square_size) ?(perspective = Color.White) () =
   let size = clamp_size size in
   let width = square_width size in
   List.map
-    (fun (row, col, sq) ->
-      (* The picture fills its square; the coordinates in the corners show
-         through its transparent background. An empty square gets a blank
-         picture: terminals keep a picture until another replaces it, so
-         without one a piece that moved away would stay drawn. *)
-      let png =
-        match Board.get b sq with
-        | Some p -> Piece_art.png_base64 p
-        | None -> blank_png
-      in
-      Printf.sprintf "\027[%d;%dH" (top + (row * size)) (left + (col * width))
-      ^ inline_image ~width ~height:size png)
+    (fun (row, col, sq) -> (sq, row * size, col * width))
     (squares_in_view perspective)
-  |> String.concat ""
 
 (* ------------------------------------------------------------------ *)
 (* SVG                                                                  *)

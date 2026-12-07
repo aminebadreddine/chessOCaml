@@ -19,7 +19,10 @@ was merged.
 
 ## Artwork
 
-The chess pieces drawn by `--watch` (`lib/piece_art.ml`) are the "cburnett"
+The pictures of the pieces drawn in terminals that show images
+(`images/piece_art.ml`) are the "cburnett"
 set by [Colin M.L. Burnett](https://en.wikipedia.org/wiki/User:Cburnett),
 licensed under the [GNU GPL, version 2 or later](https://www.gnu.org/licenses/gpl-2.0.txt),
 taken from [lichess](https://github.com/lichess-org/lila/tree/master/public/piece/cburnett).
+Unlike the rest of the project, which is MIT, they stay under the GPL; see
+"License" in the README.

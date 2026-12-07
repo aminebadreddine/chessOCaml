@@ -16,8 +16,17 @@ dependencies point downward only, everything is immutable, every module has an
 
 ## How to play
 
-`dune exec chessOCaml` starts a game at the starting position and shows the
-board after every move. Type a move as its two squares, such as `e2e4`, with
+`dune exec chessOCaml` first asks who plays White and who plays Black: you,
+or the computer at one of its three levels. If both are the computer, you
+watch the game. At a terminal the board is drawn large, sized to the
+window, with the moves so far in standard notation (`1. e4 e5`) under it.
+Terminals that can show pictures (iTerm2, WezTerm, VS Code with
+`terminal.integrated.enableImages` on) draw the pieces as pictures.
+
+Any option saying who plays skips the questions, and so does input that is
+not typed at a terminal, such as a file piped in.
+
+Type a move as its two squares, such as `e2e4`, with
 a letter for a promotion, such as `e7e8q`. Castling is the king's move
 (`e1g1`).
 
@@ -41,6 +50,10 @@ Options go after `--`, as in `dune exec chessOCaml -- --bot black`:
 | `--level easy\|medium\|hard` | how well the computer plays (hard by default) |
 | `--seed N` | make the computer play the same moves on every run |
 | `--load FILE` | start from a saved game |
+| `--watch` | watch the computer play both sides |
+| `--white-bot S`, `--black-bot S` | with `--watch`, how the computer plays that side: `random`, `greedy` or `avoid` (the default) |
+| `--delay SECONDS` | with `--watch`, the pause between moves (0.8 by default) |
+| `--images`, `--no-images` | draw the pieces as pictures, or as symbols, whatever the terminal seems to support |
 
 ## Play in the browser
 
@@ -80,17 +93,17 @@ plays any of them correctly.
 Move generation, legality and the bot are in place too, so a full legal game
 can be played through `Engine`: illegal moves are rejected, and check,
 checkmate, stalemate and the draw rules are detected, and the game can be
-played in the terminal or the browser, against a person or the computer. What is missing is
-castling and en passant generation in `Movegen`.
+played in the terminal or the browser, against a person or the computer, or
+watched with the computer playing both sides.
 
 ## What is left, and whose it is
 
 | Owner | Module | State |
 |---|---|---|
 | Yedidia | `Board`, `Position`, `Game`, `Fen` | **done** |
-| Xavier | `Movegen` | done except implementation for castling and en passant |
+| Xavier | `Movegen` | **done** |
 | Shehroze | `Rules` | **done** |
-| Amine | `Notation`, `Render`, `Persist`, game loop | **done**: `Render` (terminal and SVG), `Persist`, the game loop (`Command`, `Session`, `View`, `bin/main.ml`), `Notation` for long algebraic notation, and the browser version (`Click`, `web/`). Standard algebraic notation (`Nf3`) not started |
+| Amine | `Notation`, `Render`, `Persist`, game loop | **done**: `Render` (terminal and SVG), `Persist`, the game loop (`Command`, `Session`, `View`, `bin/main.ml`), `Notation` (typing moves in long algebraic notation, showing them in standard algebraic notation), and the browser version (`Click`, `web/`) |
 | Jah | `Bot`, tests | **done**: three strategies, with tests |
 
 The drafted interfaces exist so that everything compiles and nobody is blocked.
@@ -183,3 +196,11 @@ report would not find the coverage files. A module no test links against does
 not appear in the report at all, so a missing file means untested, not fully
 covered.
 
+## License
+
+The code is under the MIT license. The pictures of the pieces that the
+terminal draws (`images/piece_art.ml`) are not ours: they are Colin M.L.
+Burnett's "cburnett" set, under the GNU GPL version 2 or later (see
+[AUTHORS.md](AUTHORS.md)). They live in their own library,
+`chessOCaml_images`, which only the terminal program uses; the `chessOCaml`
+library and the browser version do not include them.

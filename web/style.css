@@ -115,6 +115,7 @@ select { padding: 0.3rem; background: #fff; margin-left: 0.4rem; }
 
 .moves {
   font-family: ui-monospace, Menlo, monospace;
+  white-space: pre; /* keep the columns of the move list lined up */
   max-height: 10rem;
   min-height: 2.2rem;
 }
