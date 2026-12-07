@@ -1331,6 +1331,76 @@ let test_rules_special () =
   check "en passant cant expose your own king"
     (not (legal "8/8/8/K2pP2r/8/8/8/7k w - d6 0 1" "e5d6"))
 
+(* more rules cases: double check, the three ways out of check, en passant
+   out of check, and the black side getting mated / checked. positions
+   worked out by hand *)
+let test_rules_more () =
+  section "rules: escaping check";
+  let play_from fen moves =
+    List.fold_left
+      (fun g m ->
+        match Engine.play g (mv m) with
+        | Ok g -> g
+        | Error e -> failwith ("test bug: " ^ Engine.error_to_string e))
+      (Game.of_position (pos_of_fen fen))
+      moves
+  in
+  let status_is name expected g =
+    check_string name ~expected:(Status.to_string expected)
+      ~actual:(Status.to_string (Rules.status g))
+  in
+  let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" in
+
+  (* double check: rook on e8 and bishop on b4 both hit e1. blocking or
+     taking one of them still leaves the other, so only the king can move *)
+  let double = pos_of_fen "k3r3/8/8/R7/1b6/8/2N5/4K3 w - - 0 1" in
+  check "in double check only the king moves"
+    (List.for_all
+       (fun (m : Move.t) -> Square.equal m.from (sq "e1"))
+       (Rules.legal_moves double));
+  check "taking one checker isnt enough"
+    (not (Rules.is_legal double (mv "c2b4")));
+  check "blocking one checker isnt enough"
+    (not (Rules.is_legal double (mv "a5e5")));
+
+  (* single check from the e8 rook: move the king, block, or capture *)
+  let rook_check = pos_of_fen "k3r2R/8/8/8/R7/8/P7/4K3 w - - 0 1" in
+  check "the king can step out of check"
+    (Rules.is_legal rook_check (mv "e1d1"));
+  check "the king cant stay on the file"
+    (not (Rules.is_legal rook_check (mv "e1e2")));
+  check "another piece can block" (Rules.is_legal rook_check (mv "a4e4"));
+  check "the checker can be captured" (Rules.is_legal rook_check (mv "h8e8"));
+  check "an unrelated move is illegal"
+    (not (Rules.is_legal rook_check (mv "a2a3")));
+
+  (* d7d5 gives check to the king on e4. taking it en passant removes the
+     checker, so it's legal *)
+  let ep = play_from "k7/3p4/8/4P3/4K3/8/8/8 b - - 0 1" [ "d7d5" ] in
+  status_is "a double push can give check" (Status.Check Color.White) ep;
+  check "en passant can capture the checking pawn"
+    (Rules.is_legal (Game.position ep) (mv "e5d6"));
+  check "pushing the other pawn doesnt help"
+    (not (Rules.is_legal (Game.position ep) (mv "e5e6")));
+
+  (* scholar's mate: this time black is the one mated *)
+  let scholars =
+    play_from start
+      [ "e2e4"; "e7e5"; "f1c4"; "b8c6"; "d1h5"; "g8f6"; "h5f7" ]
+  in
+  status_is "scholar's mate is checkmate for black"
+    (Status.Checkmate Color.Black) scholars;
+  check "black has no legal moves"
+    (Rules.legal_moves (Game.position scholars) = []);
+
+  (* queen on h5 checks the black king through f7 *)
+  let black_check = play_from start [ "e2e4"; "f7f6"; "d1h5" ] in
+  status_is "black can be in check" (Status.Check Color.Black) black_check;
+  check "black can block with g6"
+    (Rules.is_legal (Game.position black_check) (mv "g7g6"));
+  check "black cant ignore the check"
+    (not (Rules.is_legal (Game.position black_check) (mv "a7a6")))
+
 (* ------------------------------------------------------------------ *)
 (* Coverage gaps found with Bisect (Jah)                               *)
 (* ------------------------------------------------------------------ *)
@@ -1603,6 +1673,7 @@ let tests =
     ("insufficient material: bishop", test_insufficient_bishop);
     ("bot: full games", test_bot_full_games);
     ("rules: castling and en passant", test_rules_special);
+    ("rules: escaping check", test_rules_more);
     ("perft: tricky positions", test_perft_special);
     ("rules: repetition, dead positions, fifty moves", test_rule_edge_cases);
   ]
