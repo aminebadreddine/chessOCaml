@@ -41,4 +41,9 @@ val all : t list
 (** [all] is every square, in index order. *)
 
 val equal : t -> t -> bool
+(** [equal s1 s2] is whether [s1] and [s2] are the same square. *)
+
 val compare : t -> t -> int
+(** [compare s1 s2] orders squares by index, so a1 is least and h8 is
+    greatest. Total, so it can be used with {!Stdlib.List.sort} and the
+    standard functor-based containers. *)

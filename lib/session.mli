@@ -122,8 +122,13 @@ val load : t -> Game.t -> t * reply
 (** {2 Reading a session} *)
 
 val game : t -> Game.t
+(** [game s] is the game [s] is playing. *)
+
 val style : t -> Render.style
+(** [style s] is how [s] draws the board. *)
+
 val perspective : t -> Color.t
+(** [perspective s] is the side shown at the bottom of the board. *)
 
 val bot : t -> Color.t option
 (** [bot s] is the side the computer plays, if any. *)

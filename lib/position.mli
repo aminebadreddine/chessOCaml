@@ -36,8 +36,14 @@ val initial : t
 (** [initial] is the standard starting position, White to move. *)
 
 val board : t -> Board.t
+(** [board pos] is where the pieces stand in [pos]. *)
+
 val turn : t -> Color.t
+(** [turn pos] is the player to move. *)
+
 val castling : t -> Castling.t
+(** [castling pos] is the castling rights that survive in [pos]. They say
+    nothing about whether a castle is legal right now; see {!Rules}. *)
 
 val en_passant : t -> Square.t option
 (** [en_passant pos] is the square a pawn may be captured {b onto}, not the
