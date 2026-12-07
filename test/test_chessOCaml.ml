@@ -1496,6 +1496,78 @@ let test_bot_full_games () =
       ("avoid threats vs random", Bot.Avoid_threats, Bot.Random) ]
 
 (* ------------------------------------------------------------------ *)
+(* Rules of the game's end, checked against the rules of chess         *)
+(* ------------------------------------------------------------------ *)
+
+(* Square colors were checked on a board: a1, c1, b2, d4 and f4 are dark;
+   c4 is light. *)
+let test_rule_edge_cases () =
+  let play_from fen moves =
+    List.fold_left
+      (fun g m ->
+        match Engine.play g (mv m) with
+        | Ok g -> g
+        | Error e -> failwith ("test bug: " ^ Engine.error_to_string e))
+      (Game.of_position (pos_of_fen fen))
+      moves
+  in
+  let status_is name expected g =
+    check_string name ~expected:(Status.to_string expected)
+      ~actual:(Status.to_string (Engine.status g))
+  in
+  let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" in
+
+  (* threefold repetition and en passant *)
+  let g =
+    play_from start
+      [ "e2e4"; "g8f6"; "g1f3"; "f6g8"; "f3g1"; "g8f6"; "g1f3"; "f6g8"; "f3g1" ]
+  in
+  check_int "an en passant square nobody can use does not make a position \
+             different" ~expected:3 ~actual:(Rules.repetition_count g);
+  status_is "so the third time is a draw"
+    (Status.Draw Status.Threefold_repetition) g;
+  let shuffle = [ "e1e2"; "e8e7"; "e2e1"; "e7e8" ] in
+  let g = play_from "4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1" ("d7d5" :: shuffle @ shuffle) in
+  check_int "an en passant capture that could be made does" ~expected:2
+    ~actual:(Rules.repetition_count g);
+  status_is "so the same placement twice more is not yet a draw" Status.Ongoing g;
+
+  (* positions where nobody can mate *)
+  let dead fen = Rules.is_insufficient_material (pos_of_fen fen) in
+  check "king and bishop against king and bishop, both on dark squares"
+    (dead "4k3/8/8/8/5b2/8/8/2B1K3 w - - 0 1");
+  check "any number of bishops, all on one color"
+    (dead "4k3/8/8/8/5b2/8/1B6/2B1K3 w - - 0 1");
+  check "bishops on both colors can still mate"
+    (not (dead "4k3/8/8/8/2b5/8/8/2B1K3 w - - 0 1"));
+  check "two knights can still mate"
+    (not (dead "4k3/8/8/8/8/8/8/1N2KN2 w - - 0 1"));
+  check "bishop and knight can still mate"
+    (not (dead "4k3/8/8/8/8/8/8/1N2KB2 w - - 0 1"));
+  check "a single pawn can still mate"
+    (not (dead "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"));
+  status_is "same-colored bishops are a draw at once"
+    (Status.Draw Status.Insufficient_material)
+    (Game.of_position (pos_of_fen "4k3/8/8/8/5b2/8/8/2B1K3 w - - 0 1"));
+
+  (* the fifty-move rule *)
+  status_is "a mate on the hundredth quiet move is still a mate"
+    (Status.Checkmate Color.Black)
+    (play_from "6k1/5ppp/8/8/8/8/8/R5K1 w - - 99 80" [ "a1a8" ]);
+  status_is "a quiet move reaching the hundredth is a draw"
+    (Status.Draw Status.Fifty_move)
+    (play_from "6k1/5ppp/8/8/8/8/8/R5K1 w - - 99 80" [ "a1a2" ]);
+  check_int "an en passant capture resets the count" ~expected:0
+    ~actual:
+      (Position.halfmove_clock
+         (Game.position
+            (play_from "4k3/8/8/3pP3/8/8/8/4K3 w - d6 40 60" [ "e5d6" ])));
+  check_int "a promotion resets the count" ~expected:0
+    ~actual:
+      (Position.halfmove_clock
+         (Game.position (play_from "8/P3k3/8/8/8/8/8/4K3 w - - 40 60" [ "a7a8q" ])))
+
+(* ------------------------------------------------------------------ *)
 (* Runner                                                              *)
 (* ------------------------------------------------------------------ *)
 
@@ -1527,6 +1599,7 @@ let tests =
     ("bot: full games", test_bot_full_games);
     ("rules: castling and en passant", test_rules_special);
     ("perft: tricky positions", test_perft_special);
+    ("rules: repetition, dead positions, fifty moves", test_rule_edge_cases);
   ]
 
 let suite =

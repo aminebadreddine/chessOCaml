@@ -36,5 +36,18 @@ val status : Game.t -> Status.t
 
 val is_insufficient_material : Position.t -> bool
 (** [is_insufficient_material pos] is whether neither side can possibly mate:
-    king against king, king and bishop, or king and knight. Rarer dead
-    positions, such as bishops of one color on each side, are not detected. *)
+    king against king, king and knight against king, or kings and any
+    number of bishops that all stand on squares of one color (king and
+    bishop against king is the simplest). Positions where a mate is merely
+    unlikely, such as two knights against a king, or bishops on both
+    colors, are not draws. *)
+
+val repetition_count : Game.t -> int
+(** [repetition_count g] is how many times the current position has occurred
+    in [g], counting the current one. Positions are the same when they have
+    the same pieces on the same squares, the same side to move, the same
+    castling rights and the same en passant captures available. An en
+    passant square left by a double push counts only when a legal en
+    passant capture onto it exists, so the position after 1.e4 repeats
+    later positions with no en passant square at all. [status] declares a
+    draw at three. *)
