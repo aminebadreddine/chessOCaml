@@ -4,7 +4,8 @@
     see its moves, then a highlighted square to move there. A side panel has
     the status, buttons, the computer's side and level, the move list and
     messages, and a text box takes the same moves and commands as the
-    terminal.
+    terminal. The computer can also play both sides, pausing between moves,
+    for watching it play itself.
 
     Like [bin/main.ml], this file decides nothing. {!Click} decides what a
     click means, {!Session} what a command does, and {!View} how the game
@@ -135,21 +136,38 @@ let starting_session () =
   in
   (s, note @ reply.messages)
 
-(* The mutable state, all of it: the session being played, and a promotion
-   waiting for its piece. Session itself is a value; this is the browser's
-   equivalent of the terminal loop's argument. *)
+(* The mutable state, all of it: the session being played, a promotion
+   waiting for its piece, and whether the computer is playing both sides,
+   with the timer for its next move. Session itself is a value; this is the
+   browser's equivalent of the terminal loop's argument. *)
 let session, opening_messages =
   let s, messages = starting_session () in
   (ref s, messages)
 
 let pending_promotion : (Square.t * Square.t) option ref = ref None
 
+(* While watching, the session's own computer is off ([Session.bot] is
+   [None]) and this file asks for each move with [Session.computer_move],
+   so there is time to see it. Storage keeps "both" under the computer's
+   key, which [color_of_string] reads as no side. *)
+let watching = ref (fetch computer_key = Some "both")
+let next_move : Dom_html.timeout_id_safe option ref = ref None
+
+(* The pause before each move while watching, the terminal's default. *)
+let watch_delay_ms = 800.
+
+(* What the "Computer plays" dropdown shows, and what storage keeps. *)
+let computer_choice s =
+  if !watching then "both"
+  else
+    match Session.bot s with
+    | Some c -> color_to_string c
+    | None -> "off"
+
 (* Keep the game in progress and its settings, for the next visit. *)
 let remember s =
   ignore (store current_game_key (Persist.to_string (Session.game s)));
-  ignore
-    (store computer_key
-       (match Session.bot s with Some c -> color_to_string c | None -> "off"));
+  ignore (store computer_key (computer_choice s));
   ignore (store perspective_key (color_to_string (Session.perspective s)));
   ignore (store level_key (Command.level_to_string (Session.level s)))
 
@@ -166,9 +184,7 @@ let redraw () =
   set_text moves (String.concat "\n" (View.move_list s));
   (* Keep the latest move in view. *)
   moves##.scrollTop := Js.number_of_float (float_of_int moves##.scrollHeight);
-  computer##.value
-  := Js.string
-       (match Session.bot s with Some c -> color_to_string c | None -> "off");
+  computer##.value := Js.string (computer_choice s);
   level##.value := Js.string (Command.level_to_string (Session.level s));
   show promotion (!pending_promotion <> None)
 
@@ -199,17 +215,61 @@ let perform s (action : Session.action) =
       add_to_log [ "Close the tab to quit." ];
       s
 
-(* Every change to the game goes through here. *)
-let carry_out (s, (reply : Session.reply)) =
+let game_over s = Status.is_over (Engine.status (Session.game s))
+
+(* Every change to the game goes through here, the computer's moves while
+   watching included. *)
+let rec carry_out (s, (reply : Session.reply)) =
   pending_promotion := None;
   add_to_log reply.messages;
   let s = List.fold_left perform s reply.actions in
   session := s;
   remember s;
-  redraw ()
+  redraw ();
+  keep_watching ()
 
-let run line = carry_out (Session.handle !session line)
-let step command = carry_out (Session.step !session command)
+(* While watching, the computer's next move is one timer away. Every change
+   starts the timer again, so after New game, Undo or Load the computer
+   waits before playing on. When the game ends no timer is set; New game
+   starts the next one. *)
+and keep_watching () =
+  Option.iter Dom_html.clearTimeout !next_move;
+  next_move := None;
+  if !watching && not (game_over !session) then
+    next_move :=
+      Some
+        (Dom_html.setTimeout
+           (fun () ->
+             next_move := None;
+             carry_out (Session.computer_move !session))
+           watch_delay_ms)
+
+(* Any "bot" command, typed or chosen in the dropdown, says who the
+   computer plays now, so it ends watching. *)
+let step command =
+  (match (command : Command.t) with
+  | Bot _ -> watching := false
+  | _ -> ());
+  carry_out (Session.step !session command)
+
+(* A line that is not a command is left to Session, so its explanation of
+   what is wrong is the same as in the terminal. *)
+let run line =
+  match Command.parse line with
+  | Ok command -> step command
+  | Error _ -> carry_out (Session.handle !session line)
+
+let watching_message s =
+  "The computer plays both sides. Choose nobody, White or Black under \
+   Computer plays to take over."
+  ^ if game_over s then " This game is over: press New game to watch one."
+    else ""
+
+(* The computer's own side is turned off, so that only the timer moves. *)
+let watch () =
+  let s, _ = Session.step !session (Command.Bot None) in
+  watching := true;
+  carry_out (s, { messages = [ watching_message s ]; actions = [] })
 
 (* When a click selects a piece that can move, the highlighted squares
    already show where, so Session's "can move to" message is left out of
@@ -243,17 +303,21 @@ let draw_promotion_buttons color =
         (Piece.kind_of_char letter))
     [ 'q'; 'r'; 'b'; 'n' ]
 
+(* While watching, a click would at most select a piece, and the next
+   computer move would clear it, so it only explains. *)
 let on_square square =
-  match Click.on_square !session square with
-  | Click.Do (Command.Moves (Some square)) -> select square
-  | Click.Do command -> step command
-  | Click.Deselect ->
-      session := Session.clear_selection !session;
-      redraw ()
-  | Click.Choose_promotion (from, to_) ->
-      pending_promotion := Some (from, to_);
-      draw_promotion_buttons (Game.turn (Session.game !session));
-      redraw ()
+  if !watching then add_to_log [ watching_message !session ]
+  else
+    match Click.on_square !session square with
+    | Click.Do (Command.Moves (Some square)) -> select square
+    | Click.Do command -> step command
+    | Click.Deselect ->
+        session := Session.clear_selection !session;
+        redraw ()
+    | Click.Choose_promotion (from, to_) ->
+        pending_promotion := Some (from, to_);
+        draw_promotion_buttons (Game.turn (Session.game !session));
+        redraw ()
 
 (* A promotion button carries data-piece="q", "r", "b" or "n". *)
 let on_promotion piece =
@@ -263,8 +327,12 @@ let on_promotion piece =
       let move = Square.to_string from ^ Square.to_string to_ ^ piece in
       step (Command.Move move)
 
-(* The dropdown's values are the words "bot" takes: white, black, off. *)
-let on_computer_change () = run ("bot " ^ Js.to_string computer##.value)
+(* The dropdown's values are the words "bot" takes, white, black and off,
+   and "both", which only this page offers. *)
+let on_computer_change () =
+  match Js.to_string computer##.value with
+  | "both" -> watch ()
+  | side -> run ("bot " ^ side)
 
 (* Likewise, the level dropdown's values are the words "level" takes. *)
 let on_level_change () = run ("level " ^ Js.to_string level##.value)
@@ -310,6 +378,8 @@ let () =
   add_to_log
     ("Click a piece to see its moves, then a highlighted square to move \
       there."
-    :: opening_messages);
+    :: opening_messages
+    @ if !watching then [ watching_message !session ] else []);
   remember !session;
-  redraw ()
+  redraw ();
+  keep_watching ()
