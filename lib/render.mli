@@ -71,11 +71,13 @@ val square_board :
     [max_square_size] (12), and defaults to the smallest.
 
     The coordinates are printed on the squares rather than beside the
-    board: the rank number in the top-left corner of each square in the
-    left-hand column, the file letter in the bottom-right corner of each
-    square in the bottom row. Each piece is its glyph in the middle of its
-    square; with [~glyphs:false] the squares are left empty, for pictures
-    of the pieces to be drawn over them (see {!square_layout}).
+    board, in bold: the rank number in the top line of each square in the
+    left-hand column, one column in from the left, and the file letter in
+    the bottom line of each square in the bottom row, one column in from
+    the right. Each piece is its glyph in the middle of its square; with
+    [~glyphs:false] the squares are left empty, coordinates included, for
+    pictures of the pieces and coordinates to be drawn over them (see
+    {!square_layout}).
 
     [perspective] and [highlights] work as in {!ascii} with the [Fancy]
     style. Every line ends in a color reset and ['\n']. *)

@@ -22,15 +22,37 @@ let blank_png =
 let draw ?(size = Render.min_square_size) ?perspective ?(top = 1) ?(left = 1)
     b =
   let height, width = Render.square_dimensions size in
+  let bottom_row = 7 * height in
   Render.square_layout ~size ?perspective ()
   |> List.map (fun (sq, line, column) ->
-         (* The picture fills its square; the coordinates in the corners
-            show through its transparent background. *)
-         let png =
-           match Board.get b sq with
-           | Some p -> Piece_art.png_base64 p
-           | None -> blank_png
+         let at line column =
+           Printf.sprintf "\027[%d;%dH" (top + line) (left + column)
          in
-         Printf.sprintf "\027[%d;%dH" (top + line) (left + column)
-         ^ inline_image ~width ~height png)
+         let picture =
+           match Board.get b sq with
+           | Some p ->
+               (* One column in from each side, as tall as the square: the
+                  outer columns are left for the coordinates. *)
+               at line (column + 1)
+               ^ inline_image ~width:(width - 2) ~height
+                   (Piece_art.png_base64 p)
+           | None -> at line column ^ inline_image ~width ~height blank_png
+         in
+         (* The coordinates go on after the square's picture, so they
+            replace the blank one in their cells. *)
+         let label line column c =
+           at line column
+           ^ inline_image ~width:1 ~height:1 (Coordinate_art.png_base64 c)
+         in
+         let rank_label =
+           if column = 0 then
+             label line column (Char.chr (Char.code '1' + Square.rank sq))
+           else ""
+         and file_label =
+           if line = bottom_row then
+             label (line + height - 1) (column + width - 1)
+               (Char.chr (Char.code 'a' + Square.file sq))
+           else ""
+         in
+         picture ^ rank_label ^ file_label)
   |> String.concat ""

@@ -11,10 +11,13 @@ val draw :
 (** [draw ?size ?perspective ?top ?left b] draws a picture of every piece of
     [b] over a [Render.square_board] of the same [size] and [perspective]
     whose top-left corner is at line [top] and column [left] of the
-    terminal, both counted from 1 (the default). Each picture fills its
-    square, and its transparent background lets the square's color and
-    coordinates show through. Every empty square gets a blank, transparent
-    picture, because a terminal keeps showing a picture until another
+    terminal, both counted from 1 (the default). Each picture is as tall as
+    its square and one column in from each side. The coordinates are
+    pictures too ({!Coordinate_art}), in the free outer columns: the rank
+    number in the top-left cell of each square in the left-hand column, the
+    file letter in the bottom-right cell of each square in the bottom row,
+    each placed exactly on the square's diagonal. Every empty square gets a
+    blank, transparent picture, because a terminal keeps showing a picture until another
     replaces it: without one, a piece that moved away would still be drawn
     on its old square.
 

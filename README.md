@@ -69,12 +69,13 @@ open _build_web/default/web/index.html
 ```
 
 Click a piece to see its moves, then click a highlighted square to move
-there. The buttons, the computer's side and level, and the text box (which
-takes any move or command from the table above) do what they do in the
-terminal. Saved games are kept in the browser's local storage, so reloading
-the page keeps the game. Choosing "both sides" under "Computer plays" lets
-you watch the computer play itself, a move every 0.8 seconds, at the
-chosen level; choose another option to take over.
+there. The White and Black dropdowns choose who plays each side: Manual
+(you click its moves) or the computer at Easy, Medium or Hard. With the
+computer on both sides you watch it play itself, a move every 0.8 seconds,
+each side at its own level; set either side to Manual to take over. The
+buttons and the text box (which takes any move or command from the table
+above) do what they do in the terminal. Saved games and the players are
+kept in the browser's local storage, so reloading the page keeps them.
 
 The page is only built in the `web` profile, so a plain `dune build` or
 `dune test` never needs js_of_ocaml. It has its own build directory because

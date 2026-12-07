@@ -1224,27 +1224,33 @@ let test_render_square_board () =
   check_int "size 3 is 24 lines" ~expected:24 ~actual:(List.length w3);
   check "every line of size 3 is 56 columns"
     (List.for_all (fun l -> List.length l = 56) w3);
-  check_string "rank 8 is on the top-left of a8" ~expected:"8"
-    ~actual:(at w3 0 0);
+  check_string "rank 8 is in a8's top line, one column in" ~expected:"8"
+    ~actual:(at w3 0 1);
+  check_string "not in the very corner" ~expected:" " ~actual:(at w3 0 0);
   check_string "only the top line of a square has the rank" ~expected:" "
-    ~actual:(at w3 1 0);
+    ~actual:(at w3 1 1);
   check_string "at size 3 the a8 rook is a glyph in the middle"
     ~expected:"\u{265C}" ~actual:(at w3 1 3);
-  check_string "file a is on the bottom-right of a1" ~expected:"a"
-    ~actual:(at w3 23 6);
-  check_string "file h is in the last column" ~expected:"h"
-    ~actual:(at w3 23 55);
+  check_string "file a is in a1's bottom line, one column from the right"
+    ~expected:"a" ~actual:(at w3 23 5);
+  check_string "not in the very corner" ~expected:" " ~actual:(at w3 23 6);
+  check_string "file h is one column from the board's edge" ~expected:"h"
+    ~actual:(at w3 23 54);
   check_string "no file letter above the bottom row" ~expected:" "
-    ~actual:(at w3 20 6);
+    ~actual:(at w3 20 5);
 
   (* size 5, from Black's side *)
   let b5 = board ~perspective:Color.Black 5 in
   check_int "size 5 is 40 lines" ~expected:40 ~actual:(List.length b5);
   check "every line of size 5 is 88 columns"
     (List.for_all (fun l -> List.length l = 88) b5);
-  check_string "from Black's side rank 1 is at the top" ~expected:"1"
-    ~actual:(at b5 0 0);
-  check_string "and file a is bottom-right" ~expected:"a" ~actual:(at b5 39 87);
+  check_string "from Black's side rank 1 is at the top, one column in"
+    ~expected:"1" ~actual:(at b5 0 1);
+  check_string "and file a is bottom-right, one column in" ~expected:"a"
+    ~actual:(at b5 39 86);
+  check "the coordinates are bold"
+    (contains ~sub:"\027[1m1\027[22m"
+       (Render.square_board ~size:5 ~perspective:Color.Black Board.initial));
   check_string "the h1 rook is a glyph in the middle of its square"
     ~expected:"\u{265C}" ~actual:(at b5 2 5);
   let bare =
@@ -1253,8 +1259,9 @@ let test_render_square_board () =
          (Render.square_board ~size:5 ~glyphs:false Board.initial))
     |> List.map chars
   in
-  check "without glyphs the squares are empty but keep their coordinates"
-    (at bare 2 5 = " " && at bare 0 0 = "8");
+  check "without glyphs the squares are empty, coordinates too, for \
+         pictures to be drawn over them"
+    (at bare 2 5 = " " && at bare 0 1 = " " && at bare 0 0 = " ");
 
   (* sizes are clamped *)
   check_int "a size below the minimum is drawn at the minimum" ~expected:24
@@ -1317,17 +1324,27 @@ let test_piece_images () =
     in
     go 0 0
   in
-  check_int "one picture per square" ~expected:64
+  check_int "a picture per square, and one per coordinate" ~expected:(64 + 16)
     ~actual:(count "\027]1337;File=" images);
   let blank = "QVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=" in
   check_int "of which 32 are blank, for the empty squares" ~expected:32
     ~actual:(count blank images);
-  check "the a8 rook's picture starts at the top-left square"
-    (contains ~sub:"\027[1;1H\027]1337;File=" images);
-  check "a picture fills its square"
-    (contains ~sub:"width=11;height=5" images);
+  check "the a8 rook's picture starts one column into its square"
+    (contains ~sub:"\027[1;2H\027]1337;File=" images);
+  check "a piece is as tall as its square, leaving its outer columns free"
+    (contains ~sub:"width=9;height=5" images);
+  let coordinate c =
+    "width=1;height=1;preserveAspectRatio=0:"
+    ^ ChessOCaml_images.Coordinate_art.png_base64 c
+  in
+  check "rank 8 is a one-cell picture in a8's top-left cell"
+    (contains ~sub:"\027[1;1H\027]1337;File=inline=1;size=" images
+    && contains ~sub:(coordinate '8') images);
+  check "file h is in h1's bottom-right cell"
+    (contains ~sub:"\027[40;88H\027]1337;File=" images
+    && contains ~sub:(coordinate 'h') images);
   check "the a1 rook from Black's side is at the top-right"
-    (contains ~sub:"\027[1;78H"
+    (contains ~sub:"\027[1;79H"
        (Piece_images.draw ~size:5 ~perspective:Color.Black Board.initial));
   check_int "an empty board gets only blank pictures, which clear old ones"
     ~expected:64

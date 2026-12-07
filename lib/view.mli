@@ -44,6 +44,17 @@ val move_list : ?max_rows:int -> Session.t -> string list
     out, the first line is ["  ..."] and the rest are the latest moves.
     Without it, every move is listed. *)
 
+val describe_move : Position.t -> Move.t -> string
+(** [describe_move pos move] is [move], played in [pos], in standard
+    algebraic notation followed by what it does, for a message:
+    ["Nf3: the knight moves from g1 to f3."],
+    ["Bxf7: the bishop on c4 takes the pawn on f7, check."],
+    ["exd6: the pawn on e5 takes the pawn on d5 en passant."],
+    ["O-O: castles kingside."],
+    ["e8=Q: the pawn moves from e7 to e8 and becomes a queen."] or
+    ["Qxf7#: the queen on h5 takes the pawn on f7, checkmate."]. [move]
+    should be legal in [pos]. *)
+
 val render : Session.t -> string
 (** [render s] is the whole screen for [s]: the board, drawn in the
     session's style from its perspective with {!highlights}, then
