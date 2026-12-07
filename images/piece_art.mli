@@ -1,4 +1,4 @@
-(** Pictures of the pieces, for {!Render.piece_images}.
+(** Pictures of the pieces, for {!Piece_images}.
 
     The artwork is Colin M.L. Burnett's "cburnett" set, the pieces used on
     Wikipedia and lichess, licensed under the GNU GPL version 2 or later. It

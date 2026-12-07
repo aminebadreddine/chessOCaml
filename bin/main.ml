@@ -10,12 +10,18 @@
     strategies.
 
     {v
-    chessOCaml [--plain] [--black] [--seed N] [--load FILE]
     chessOCaml [--plain] [--black] [--bot white|black]
                [--level easy|medium|hard] [--seed N] [--load FILE]
+               [--images | --no-images]
     chessOCaml --watch [--white-bot S] [--black-bot S] [--delay SECONDS]
                [--plain] [--black] [--seed N] [--load FILE]
-    v} *)
+               [--images | --no-images]
+    v}
+
+    At a terminal the board is drawn large and redrawn in place. Where the
+    terminal can show pictures (iTerm2, WezTerm, VS Code with images turned
+    on) the pieces are pictures from {!ChessOCaml_images}; [--images] and
+    [--no-images] override that guess. *)
 
 open ChessOCaml
 
@@ -148,10 +154,10 @@ let read_options () =
           " How the computer plays Black with --watch (default avoid)" );
         ( "--images",
           Arg.Set images,
-          " With --watch, draw pieces as pictures (iTerm2, WezTerm, VS Code)" );
+          " Draw pieces as pictures (iTerm2, WezTerm, VS Code)" );
         ( "--no-images",
           Arg.Clear images,
-          " With --watch, draw pieces as symbols, not pictures" );
+          " Draw pieces as symbols, not pictures" );
         ( "--delay",
           Arg.Float (fun d -> delay := d),
           "SECONDS Pause between moves with --watch (default 0.8)" );
@@ -205,11 +211,20 @@ let carry_out s (action : Session.action) =
           (s, ("Loaded " ^ file ^ ".") :: reply.messages))
   | Quit -> exit 0
 
-(* [perform s action] carries it out and prints what to tell the player. *)
-let perform s action =
-  let s, messages = carry_out s action in
-  List.iter print_endline messages;
-  s
+(* [respond s line] does what the typed [line] asks: [Session] answers it,
+   then the actions it asks for are carried out. The result is the new
+   session and everything to tell the player, in order. ("quit" exits here;
+   [Session] gives no messages with it, so nothing is lost.) *)
+let respond s line =
+  let s, reply = Session.handle s line in
+  List.fold_left
+    (fun (s, messages) action ->
+      let s, more = carry_out s action in
+      (s, messages @ more))
+    (s, reply.messages) reply.actions
+
+(* [lines_of texts] is [texts] with a newline after each. *)
+let lines_of texts = String.concat "" (List.map (fun t -> t ^ "\n") texts)
 
 (* ------------------------------------------------------------------ *)
 (* The loop                                                            *)
@@ -226,9 +241,9 @@ let rec loop s =
       print_newline ();
       exit 0
   | line ->
-      let s, reply = Session.handle s line in
-      print_messages reply;
-      loop (List.fold_left perform s reply.actions)
+      let s, messages = respond s line in
+      List.iter print_endline messages;
+      loop s
 
 (* Bot against bot. [Session] keeps the invariant that after every step it
    is the human's turn, so it cannot play both sides itself. Instead the
@@ -323,7 +338,8 @@ let big_board ~reserve (options : options) s =
               ~highlights:(View.highlights s) ~glyphs:(not options.images)
               pieces
           and images =
-            if options.images then Render.piece_images ~size ~perspective pieces
+            if options.images then
+              ChessOCaml_images.Piece_images.draw ~size ~perspective pieces
             else ""
           in
           Some (board, images, rows - (8 * size) - reserve))
@@ -337,9 +353,9 @@ let watch_frame ?(all_moves = false) options s =
   (* While the game is on, the moves that fit; once it is over, all of
      them, running on below the screen to be scrolled through. *)
   let moves rows =
-    if all_moves then View.move_table ~max_rows:max_int s
+    if all_moves then lines_of (View.move_list s)
     else if rows < 2 then ""
-    else View.move_table ~max_rows:rows s
+    else lines_of (View.move_list ~max_rows:rows s)
   in
   let matchup =
     Printf.sprintf "White: %s. Black: %s.\n"
@@ -351,7 +367,11 @@ let watch_frame ?(all_moves = false) options s =
     let move_rows =
       match rows with Some rows -> rows - 10 - frame_extra | None -> 12
     in
-    { board = View.render s; images = ""; below = matchup ^ "\n" ^ moves move_rows }
+    {
+      board = View.render s;
+      images = "";
+      below = matchup ^ "\n" ^ moves move_rows;
+    }
   in
   match big_board ~reserve:(frame_extra + min_move_rows) options s with
   | Some (board, images, move_rows) ->
@@ -392,9 +412,15 @@ let rec watch options s rng =
     match Bot.choose ~strategy ~rng game with
     | None -> ()
     | Some move ->
-        let s, _ = Session.step s (Command.Move (Move.to_string move)) in
-        Unix.sleepf (Float.max 0. options.delay);
-        watch options s rng
+        let s', reply = Session.step s (Command.Move (Move.to_string move)) in
+        if Game.ply (Session.game s') = Game.ply game then
+          (* Not expected: [Bot.choose] returns a legal move. Stop rather
+             than redraw the same board forever. *)
+          print_endline
+            (String.concat " " ("The game stopped:" :: reply.messages))
+        else (
+          Unix.sleepf (Float.max 0. options.delay);
+          watch options s' rng)
 
 (* A game at the prompt, for someone at a terminal: the same board as
    watching, redrawn in place after every command, with the moves, any
@@ -402,12 +428,13 @@ let rec watch options s rng =
 let rec play (options : options) s messages =
   (* status, blank, messages, prompt, and a spare line *)
   let reserve = 4 + List.length messages in
-  let tail = String.concat "" (List.map (fun m -> m ^ "\n") messages) in
+  let tail = lines_of messages in
   let frame =
     match big_board ~reserve options s with
     | Some (board, images, move_rows) ->
         let moves =
-          if move_rows < 2 then "" else View.move_table ~max_rows:move_rows s
+          if move_rows < 2 then ""
+          else lines_of (View.move_list ~max_rows:move_rows s)
         in
         { board; images; below = View.status_line s ^ "\n\n" ^ moves ^ tail }
     | None -> { board = View.render s; images = ""; below = "\n" ^ tail }
@@ -420,15 +447,8 @@ let rec play (options : options) s messages =
       print_newline ();
       exit 0
   | line ->
-      let s, reply = Session.handle s line in
-      let s, extra =
-        List.fold_left
-          (fun (s, acc) action ->
-            let s, more = carry_out s action in
-            (s, acc @ more))
-          (s, []) reply.actions
-      in
-      play options s (reply.messages @ extra)
+      let s, messages = respond s line in
+      play options s messages
 
 let starting_game options =
   match options.load with

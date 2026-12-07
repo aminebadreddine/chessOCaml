@@ -16,6 +16,7 @@ before you write anything.
 
 ```
   bin/main.ml          reads stdin, prints, sets the exit code
+  images/              pictures of the pieces for the terminal (own library, GPL art)
   web/main.ml          the same game in a web page (js_of_ocaml)
   ─────────────────────────────────────────────────────────── the shell
   Click                a click on a square  ->  a command  (browser)
@@ -58,6 +59,7 @@ untangling one late costs a day.
 | change what the screen shows around the board | `View` |
 | change what clicking the board does in the browser | `Click` |
 | change the browser page itself: buttons, layout, storage | `web/` |
+| change the pictures of the pieces in the terminal | `images/` |
 | make the computer play better | `Bot` |
 | change the save file format | `Persist` |
 | fix a piece moving wrongly | `Movegen` |

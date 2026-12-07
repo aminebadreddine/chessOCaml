@@ -1,0 +1,11 @@
+; Pictures of the pieces for terminals that show images, kept out of the
+; chessOCaml library so that only the terminal program carries them: the
+; browser version draws its own pieces, and the artwork is under the GPL
+; (see AUTHORS.md).
+(library
+ (name chessOCaml_images)
+ (libraries chessOCaml)
+ (flags
+  (:standard -open ChessOCaml))
+ (instrumentation
+  (backend bisect_ppx)))

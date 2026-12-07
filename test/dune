@@ -1,7 +1,7 @@
 (tests
  (names test_chessOCaml test_interface test_persist test_properties)
  (modules test_chessOCaml test_interface test_persist test_properties)
- (libraries chessOCaml ounit2 qcheck-core qcheck-ounit))
+ (libraries chessOCaml chessOCaml_images ounit2 qcheck-core qcheck-ounit))
 
 ; End-to-end tests of the program in test/*.t: dune runs each command shown
 ; and checks the output matches. After a deliberate change in output, review
