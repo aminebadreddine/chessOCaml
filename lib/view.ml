@@ -176,9 +176,9 @@ let describe_move pos (move : Move.t) =
 (* The screen                                                          *)
 (* ------------------------------------------------------------------ *)
 
-let render s =
+let render ?outline_pawn s =
   Render.ascii ~style:(Session.style s) ~perspective:(Session.perspective s)
-    ~highlights:(highlights s)
+    ~highlights:(highlights s) ?outline_pawn
     (Game.board (Session.game s))
   ^ status_line s ^ "\n"
 

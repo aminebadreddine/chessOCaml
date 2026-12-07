@@ -18,11 +18,18 @@ dependencies point downward only, everything is immutable, every module has an
 
 `dune exec chessOCaml` first asks who plays White and who plays Black: you,
 or the computer at one of its three levels. If both are the computer, you
-watch the game. At a terminal the board is drawn large, sized to the
-window (when it fits), with the moves so far in standard notation
-(`1. e4 e5`) under it.
+watch the game. The moves so far are shown in standard notation
+(`1. e4 e5`) under the board.
+
 Terminals that can show pictures (iTerm2, WezTerm, VS Code with
-`terminal.integrated.enableImages` on) draw the pieces as pictures.
+`terminal.integrated.enableImages` on) draw a large board, sized to the
+window, with pictures of the pieces. Other terminals, such as macOS
+Terminal and Windows Terminal, draw a compact board of chess symbols: a
+program cannot make a symbol bigger, so the squares are sized to fit it.
+To make that board bigger, zoom the terminal (Ctrl and +, or Cmd and + on
+a Mac); a tip under the board says so while there is room. On Windows
+(Windows Terminal or WSL) the pawns are outline symbols, because Windows
+Terminal draws the filled pawn as a colored emoji.
 
 `--bot`, `--level` and `--watch` skip the questions, and so does input that
 is not typed at a terminal, such as a file piped in.
@@ -68,9 +75,10 @@ terminal can show them too, once two settings are on (Cmd/Ctrl+Shift+P, then
 ```
 
 Open a new terminal afterwards. The program reads these settings and draws
-pictures when they are on; elsewhere, or with `--no-images`, the pieces are
-symbols. `--images` forces pictures, for a terminal that can show them but
-is not recognised, such as WezTerm running WSL.
+pictures when they are on; elsewhere, or with `--no-images`, the board is the
+compact one, with the pieces as chess symbols. `--images` forces pictures,
+for a terminal that can show them but is not recognised, such as WezTerm
+running WSL.
 
 ## Play in the browser
 

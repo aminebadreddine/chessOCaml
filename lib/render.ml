@@ -95,14 +95,21 @@ let plain =
 (* ------------------------------------------------------------------ *)
 
 (* Both sides use the filled glyphs: the outline ones are hard to see on a
-   dark square. The side is told apart by the glyph's color instead. *)
-let glyph = function
+   dark square, and a white outline almost disappears on a light one. The
+   side is told apart by the glyph's color instead.
+
+   The pawn is the exception where [outline_pawn] is set. The filled pawn,
+   U+265F, is the only chess symbol that Unicode also lists as an emoji,
+   and Windows Terminal draws it as a small purple emoji that ignores our
+   color, even when followed by U+FE0E, the selector that asks for plain
+   text. The outline pawn, U+2659, is never an emoji. *)
+let glyph ~outline_pawn = function
   | Piece.King -> "\u{265A}"
   | Piece.Queen -> "\u{265B}"
   | Piece.Rook -> "\u{265C}"
   | Piece.Bishop -> "\u{265D}"
   | Piece.Knight -> "\u{265E}"
-  | Piece.Pawn -> "\u{265F}"
+  | Piece.Pawn -> if outline_pawn then "\u{2659}" else "\u{265F}"
 
 (* Colors from the 256-color ANSI palette. *)
 let light_square = 180
@@ -136,7 +143,7 @@ let background n = Printf.sprintf "\027[48;5;%dm" n
 let foreground n = Printf.sprintf "\027[38;5;%dm" n
 
 (* a1 is a dark square, so a square is dark when file + rank is even. *)
-let fancy_cell sq piece hs =
+let fancy_cell ~outline_pawn sq piece hs =
   let base =
     if (Square.file sq + Square.rank sq) mod 2 = 0 then dark_square
     else light_square
@@ -152,11 +159,11 @@ let fancy_cell sq piece hs =
         | Color.White -> white_piece
         | Color.Black -> black_piece
       in
-      background bg ^ foreground fg ^ " " ^ glyph p.Piece.kind ^ " "
+      background bg ^ foreground fg ^ " " ^ glyph ~outline_pawn p.Piece.kind ^ " "
 
-let fancy =
+let fancy ~outline_pawn =
   {
-    cell = fancy_cell;
+    cell = fancy_cell ~outline_pawn;
     rank_label = (fun rank -> string_of_int (rank + 1) ^ " ");
     file_label = (fun file -> " " ^ file_letter file ^ " ");
     footer_prefix = "  ";
@@ -202,7 +209,8 @@ let piece_color (p : Piece.t) =
 
 (* The [size] lines of one square. [rank_label] and [file_label] are the
    coordinates to print on it, if any. *)
-let square_lines ~size ~glyphs sq piece hs ~rank_label ~file_label =
+let square_lines ~size ~glyphs ~outline_pawn sq piece hs ~rank_label
+    ~file_label =
   let width = square_width size in
   let base = square_color sq in
   let bg =
@@ -218,7 +226,7 @@ let square_lines ~size ~glyphs sq piece hs ~rank_label ~file_label =
     | Some r, _, _ when glyphs && line = 0 && col = 1 -> label r
     | _, Some f, _ when glyphs && line = size - 1 && col = width - 2 -> label f
     | _, _, Some p when glyphs && line = size / 2 && col = width / 2 ->
-        background bg ^ foreground (piece_color p) ^ glyph p.kind
+        background bg ^ foreground (piece_color p) ^ glyph ~outline_pawn p.kind
     | _ -> background bg ^ " "
   in
   List.init size (fun line ->
@@ -236,7 +244,7 @@ let squares_in_view perspective =
        (ranks_top_down perspective))
 
 let square_board ?(size = min_square_size) ?(perspective = Color.White)
-    ?(highlights = []) ?(glyphs = true) b =
+    ?(highlights = []) ?(glyphs = true) ?(outline_pawn = false) b =
   let size = clamp_size size in
   let buf = Buffer.create 16384 in
   let files = files_left_right perspective in
@@ -249,7 +257,7 @@ let square_board ?(size = min_square_size) ?(perspective = Color.White)
         List.map
           (fun file ->
             let sq = square ~file ~rank in
-            square_lines ~size ~glyphs sq (Board.get b sq)
+            square_lines ~size ~glyphs ~outline_pawn sq (Board.get b sq)
               (highlights_on highlights sq)
               ~rank_label:
                 (if file = left_file then Some (string_of_int (rank + 1))
@@ -635,10 +643,11 @@ let draw_svg perspective highlights board =
 (* Public                                                               *)
 (* ------------------------------------------------------------------ *)
 
-let ascii ?(style = Plain) ?(perspective = Color.White) ?(highlights = []) b =
+let ascii ?(style = Plain) ?(perspective = Color.White) ?(highlights = [])
+    ?(outline_pawn = false) b =
   match style with
   | Plain -> draw plain perspective highlights b
-  | Fancy -> draw fancy perspective highlights b
+  | Fancy -> draw (fancy ~outline_pawn) perspective highlights b
 
 let svg ?(perspective = Color.White) ?(highlights = []) b =
   draw_svg perspective highlights b

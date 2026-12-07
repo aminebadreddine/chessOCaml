@@ -207,6 +207,25 @@ let test_render_fancy () =
   check "a1 is a dark square" (String.starts_with ~prefix:(bg 137) (List.nth cells 0));
   check "b1 is a light square"
     (String.starts_with ~prefix:(bg 180) (List.nth cells 1));
+  (* The outline pawn, for terminals that show the filled one as an emoji. *)
+  let outlined = strip_ansi (Render.ascii ~style:Render.Fancy ~outline_pawn:true Board.initial) in
+  check "with outline_pawn no filled pawn is drawn"
+    (not (contains ~sub:"\u{265F}" outlined));
+  check_string "with outline_pawn the pawns are outline symbols"
+    ~expected:
+      "2  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659} "
+    ~actual:(List.nth (lines outlined) 6);
+  check_string "and the other pieces stay filled"
+    ~expected:(List.nth (lines fancy_initial_text) 7)
+    ~actual:(List.nth (lines outlined) 7);
+  check "outline_pawn changes nothing in plain style"
+    (Render.ascii ~outline_pawn:true Board.initial = Render.ascii Board.initial);
+  check "the square board takes outline_pawn too"
+    (contains ~sub:"\u{2659}"
+       (Render.square_board ~outline_pawn:true Board.initial)
+    && not
+         (contains ~sub:"\u{265F}"
+            (Render.square_board ~outline_pawn:true Board.initial)));
   check "white pieces are drawn in white"
     (contains ~sub:"\027[38;5;231m" (List.nth cells 0));
   let rank8 = fancy_cells (List.hd (lines drawn)) in

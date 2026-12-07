@@ -30,11 +30,12 @@ val ascii :
   ?style:style ->
   ?perspective:Color.t ->
   ?highlights:(Square.t * highlight) list ->
+  ?outline_pawn:bool ->
   Board.t ->
   string
-(** [ascii ?style ?perspective ?highlights b] is a terminal diagram of [b]:
-    eight rank lines, each starting with its rank number, then a line of file
-    letters. Every line ends in ['\n'].
+(** [ascii ?style ?perspective ?highlights ?outline_pawn b] is a terminal
+    diagram of [b]: eight rank lines, each starting with its rank number,
+    then a line of file letters. Every line ends in ['\n'].
 
     - [style] defaults to [Plain]. With the defaults, the output is exactly
       {!Board.to_ascii}[ b].
@@ -46,6 +47,10 @@ val ascii :
       [Selected], which beats [Target], which beats [Last_move]. [Plain] style
       has no color, so it shows only [Target], as ['*'] on an empty square,
       and ignores the rest.
+    - [outline_pawn], [false] by default, draws pawns in [Fancy] style with
+      the outline symbol U+2659 instead of the filled U+265F, which some
+      terminals, Windows Terminal among them, show as a colored emoji. The
+      other pieces are always the filled symbols.
 
     In [Fancy] style every line ends with the ANSI reset sequence before the
     newline, so color never leaks past the diagram. *)
@@ -61,9 +66,11 @@ val square_board :
   ?perspective:Color.t ->
   ?highlights:(Square.t * highlight) list ->
   ?glyphs:bool ->
+  ?outline_pawn:bool ->
   Board.t ->
   string
-(** [square_board ?size ?perspective ?highlights ?glyphs b] is a large,
+(** [square_board ?size ?perspective ?highlights ?glyphs ?outline_pawn b] is
+    a large,
     colored diagram of [b] laid out as chess sites do. Each square is [size]
     lines tall and [2 * size + 1] characters wide, which looks square in a
     terminal, so the board is [8 * size] lines by [8 * (2 * size + 1)]
@@ -79,8 +86,8 @@ val square_board :
     pictures of the pieces and coordinates to be drawn over them (see
     {!square_layout}).
 
-    [perspective] and [highlights] work as in {!ascii} with the [Fancy]
-    style. Every line ends in a color reset and ['\n']. *)
+    [perspective], [highlights] and [outline_pawn] work as in {!ascii}
+    with the [Fancy] style. Every line ends in a color reset and ['\n']. *)
 
 val square_dimensions : int -> int * int
 (** [square_dimensions size] is how many lines and columns one square takes
