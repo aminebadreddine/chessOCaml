@@ -372,7 +372,8 @@ let picture_board ~reserve ~rows ~cols s =
         ^ Render.square_board ~size ~perspective
             ~highlights:(View.highlights s) ~glyphs:false pieces
       and images =
-        ChessOCaml_images.Piece_images.draw ~size ~perspective ~top:2 pieces
+        ChessOCaml_images.Piece_images.draw ~size ~perspective
+          ~highlights:(View.highlights s) ~top:2 pieces
       in
       Some (board, images, rows - (8 * size) - reserve)
 

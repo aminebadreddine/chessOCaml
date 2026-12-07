@@ -1377,31 +1377,74 @@ let test_piece_images () =
     in
     go 0 0
   in
-  check_int "a picture per square, and one per coordinate" ~expected:(64 + 16)
+  check_int "a picture per square, one per piece and one per coordinate"
+    ~expected:(64 + 32 + 16)
     ~actual:(count "\027]1337;File=" images);
-  let blank = "QVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=" in
-  check_int "of which 32 are blank, for the empty squares" ~expected:32
-    ~actual:(count blank images);
+  let light = 180 and dark = 137 in
+  let solid c = "preserveAspectRatio=0:" ^ Square_art.solid c ^ "\007" in
+  check_int "every square is filled with its color first" ~expected:64
+    ~actual:(count (solid light) images + count (solid dark) images);
   check "the a8 rook's picture starts one column into its square"
     (contains ~sub:"\027[1;2H\027]1337;File=" images);
   check "a piece is as tall as its square, leaving its outer columns free"
     (contains ~sub:"width=9;height=5" images);
-  let coordinate c =
+  check "the a8 rook is drawn on a8's light color"
+    (contains
+       ~sub:(Square_art.piece ~background:light { color = Black; kind = Rook })
+       images);
+  check "the b8 knight is drawn on b8's dark color"
+    (contains
+       ~sub:(Square_art.piece ~background:dark { color = Black; kind = Knight })
+       images);
+  let coordinate background c =
     "width=1;height=1;preserveAspectRatio=0:"
-    ^ ChessOCaml_images.Coordinate_art.png_base64 c
+    ^ Square_art.coordinate ~background c
   in
-  check "rank 8 is a one-cell picture in a8's top-left cell"
+  check "rank 8 is a one-cell picture in a8's top-left cell, on a8's color"
     (contains ~sub:"\027[1;1H\027]1337;File=inline=1;size=" images
-    && contains ~sub:(coordinate '8') images);
-  check "file h is in h1's bottom-right cell"
+    && contains ~sub:(coordinate light '8') images);
+  check "file h is in h1's bottom-right cell, on h1's color"
     (contains ~sub:"\027[40;88H\027]1337;File=" images
-    && contains ~sub:(coordinate 'h') images);
+    && contains ~sub:(coordinate light 'h') images);
   check "the a1 rook from Black's side is at the top-right"
     (contains ~sub:"\027[1;79H"
        (Piece_images.draw ~size:5 ~perspective:Color.Black Board.initial));
-  check_int "an empty board gets only blank pictures, which clear old ones"
-    ~expected:64
-    ~actual:(count blank (Piece_images.draw Board.empty))
+  let empty = Piece_images.draw Board.empty in
+  check_int "an empty board gets a picture per square, which clears old ones"
+    ~expected:(64 + 16)
+    ~actual:(count "\027]1337;File=" empty);
+  (* A highlighted square: its picture and its piece take the highlight's
+     color, so the highlight shows under the pictures too. *)
+  let e2 = Option.get (Square.of_string "e2") in
+  let selected = Render.square_background ~highlights:[ (e2, Selected) ] e2 in
+  check_int "a selected square is the selected color" ~expected:75
+    ~actual:selected;
+  let highlighted =
+    Piece_images.draw ~size:5 ~highlights:[ (e2, Selected) ] Board.initial
+  in
+  check "a selected square is filled with the selected color"
+    (contains ~sub:(solid selected) highlighted);
+  check "and its piece is drawn on that color"
+    (contains
+       ~sub:(Square_art.piece ~background:selected { color = White; kind = Pawn })
+       highlighted);
+  check "there are pictures for every square color Render uses"
+    (List.sort compare Square_art.backgrounds
+    = List.sort compare Render.square_colors);
+  check "every piece and coordinate has a picture on every square color"
+    (List.for_all
+       (fun background ->
+         List.for_all
+           (fun color ->
+             List.for_all
+               (fun kind ->
+                 Square_art.piece ~background { Piece.color; kind } <> "")
+               Piece.[ Pawn; Knight; Bishop; Rook; Queen; King ])
+           Color.[ White; Black ]
+         && String.for_all
+              (fun c -> Square_art.coordinate ~background c <> "")
+              "12345678abcdefgh")
+       Render.square_colors)
 
 (* ------------------------------------------------------------------ *)
 (* Runner                                                              *)
