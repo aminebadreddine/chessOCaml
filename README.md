@@ -19,12 +19,13 @@ dependencies point downward only, everything is immutable, every module has an
 `dune exec chessOCaml` first asks who plays White and who plays Black: you,
 or the computer at one of its three levels. If both are the computer, you
 watch the game. At a terminal the board is drawn large, sized to the
-window, with the moves so far in standard notation (`1. e4 e5`) under it.
+window (when it fits), with the moves so far in standard notation
+(`1. e4 e5`) under it.
 Terminals that can show pictures (iTerm2, WezTerm, VS Code with
 `terminal.integrated.enableImages` on) draw the pieces as pictures.
 
-Any option saying who plays skips the questions, and so does input that is
-not typed at a terminal, such as a file piped in.
+`--bot`, `--level` and `--watch` skip the questions, and so does input that
+is not typed at a terminal, such as a file piped in.
 
 Type a move as its two squares, such as `e2e4`, with
 a letter for a promotion, such as `e7e8q`. Castling is the king's move
