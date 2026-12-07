@@ -27,7 +27,9 @@ window, with pictures of the pieces. Other terminals, such as macOS
 Terminal and Windows Terminal, draw a compact board of chess symbols: a
 program cannot make a symbol bigger, so the squares are sized to fit it.
 To make that board bigger, zoom the terminal (Ctrl and +, or Cmd and + on
-a Mac); a tip under the board says so while there is room.
+a Mac); a tip under the board says so while there is room. On Windows
+(Windows Terminal or WSL) the pawns are outline symbols, because Windows
+Terminal draws the filled pawn as a colored emoji.
 
 `--bot`, `--level` and `--watch` skip the questions, and so does input that
 is not typed at a terminal, such as a file piped in.

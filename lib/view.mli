@@ -55,7 +55,9 @@ val describe_move : Position.t -> Move.t -> string
     ["Qxf7#: the queen on h5 takes the pawn on f7, checkmate."]. [move]
     should be legal in [pos]. *)
 
-val render : Session.t -> string
-(** [render s] is the whole screen for [s]: the board, drawn in the
-    session's style from its perspective with {!highlights}, then
-    {!status_line}. It ends with a newline. *)
+val render : ?outline_pawn:bool -> Session.t -> string
+(** [render ?outline_pawn s] is the whole screen for [s]: the board, drawn
+    in the session's style from its perspective with {!highlights}, then
+    {!status_line}. It ends with a newline. [outline_pawn] is passed to
+    {!Render.ascii}, for terminals that show the filled pawn as an
+    emoji. *)

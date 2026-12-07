@@ -152,14 +152,14 @@ let bg n = Printf.sprintf "\027[48;5;%dm" n
 
 (* The escape-free text of a fancy diagram of the starting position. *)
 let fancy_initial_text =
-  "8  \u{2656}  \u{2658}  \u{2657}  \u{2655}  \u{2654}  \u{2657}  \u{2658}  \u{2656} \n\
-   7  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659} \n\
+  "8  \u{265C}  \u{265E}  \u{265D}  \u{265B}  \u{265A}  \u{265D}  \u{265E}  \u{265C} \n\
+   7  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F} \n\
    6                         \n\
    5                         \n\
    4                         \n\
    3                         \n\
-   2  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659} \n\
-   1  \u{2656}  \u{2658}  \u{2657}  \u{2655}  \u{2654}  \u{2657}  \u{2658}  \u{2656} \n\
+   2  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F} \n\
+   1  \u{265C}  \u{265E}  \u{265D}  \u{265B}  \u{265A}  \u{265D}  \u{265E}  \u{265C} \n\
   \   a  b  c  d  e  f  g  h \n"
 
 (* [fancy_cells line] is the raw text of each square in a fancy rank line, in
@@ -194,7 +194,7 @@ let test_render_fancy () =
        (lines drawn));
   check "fancy uses color" (contains ~sub:"\027[48;5;" drawn);
   check_string "fancy from Black mirrors the board"
-    ~expected:"1  \u{2656}  \u{2658}  \u{2657}  \u{2654}  \u{2655}  \u{2657}  \u{2658}  \u{2656} "
+    ~expected:"1  \u{265C}  \u{265E}  \u{265D}  \u{265A}  \u{265B}  \u{265D}  \u{265E}  \u{265C} "
     ~actual:
       (List.hd
          (lines
@@ -207,6 +207,25 @@ let test_render_fancy () =
   check "a1 is a dark square" (String.starts_with ~prefix:(bg 137) (List.nth cells 0));
   check "b1 is a light square"
     (String.starts_with ~prefix:(bg 180) (List.nth cells 1));
+  (* The outline pawn, for terminals that show the filled one as an emoji. *)
+  let outlined = strip_ansi (Render.ascii ~style:Render.Fancy ~outline_pawn:true Board.initial) in
+  check "with outline_pawn no filled pawn is drawn"
+    (not (contains ~sub:"\u{265F}" outlined));
+  check_string "with outline_pawn the pawns are outline symbols"
+    ~expected:
+      "2  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659} "
+    ~actual:(List.nth (lines outlined) 6);
+  check_string "and the other pieces stay filled"
+    ~expected:(List.nth (lines fancy_initial_text) 7)
+    ~actual:(List.nth (lines outlined) 7);
+  check "outline_pawn changes nothing in plain style"
+    (Render.ascii ~outline_pawn:true Board.initial = Render.ascii Board.initial);
+  check "the square board takes outline_pawn too"
+    (contains ~sub:"\u{2659}"
+       (Render.square_board ~outline_pawn:true Board.initial)
+    && not
+         (contains ~sub:"\u{265F}"
+            (Render.square_board ~outline_pawn:true Board.initial)));
   check "white pieces are drawn in white"
     (contains ~sub:"\027[38;5;231m" (List.nth cells 0));
   let rank8 = fancy_cells (List.hd (lines drawn)) in
@@ -329,7 +348,7 @@ let test_render_svg () =
     ~actual:(occurrences ~sub:"class=\"piece" (Render.svg Board.empty));
   check_int "the four knights are drawn as camels" ~expected:4
     ~actual:(occurrences ~sub:"class=\"piece camel\"" start);
-  check "no knight glyph is drawn" (not (contains ~sub:"\u{2658}" start));
+  check "no knight glyph is drawn" (not (contains ~sub:"\u{265E}" start));
   (* Every piece is drawn in the same style, none as a font glyph. *)
   check "no piece is a text glyph"
     (not (contains ~sub:"<text class=\"piece" start));
@@ -1230,7 +1249,7 @@ let test_render_square_board () =
   check_string "only the top line of a square has the rank" ~expected:" "
     ~actual:(at w3 1 1);
   check_string "at size 3 the a8 rook is a glyph in the middle"
-    ~expected:"\u{2656}" ~actual:(at w3 1 3);
+    ~expected:"\u{265C}" ~actual:(at w3 1 3);
   check_string "file a is in a1's bottom line, one column from the right"
     ~expected:"a" ~actual:(at w3 23 5);
   check_string "not in the very corner" ~expected:" " ~actual:(at w3 23 6);
@@ -1252,7 +1271,7 @@ let test_render_square_board () =
     (contains ~sub:"\027[1m1\027[22m"
        (Render.square_board ~size:5 ~perspective:Color.Black Board.initial));
   check_string "the h1 rook is a glyph in the middle of its square"
-    ~expected:"\u{2656}" ~actual:(at b5 2 5);
+    ~expected:"\u{265C}" ~actual:(at b5 2 5);
   let bare =
     lines
       (strip_ansi

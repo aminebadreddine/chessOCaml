@@ -80,6 +80,15 @@ let vscode_images_enabled () =
 
 (* Terminals that show inline images (iTerm2's protocol): iTerm2 and
    WezTerm always, VS Code's when its settings turn images on. *)
+(* Whether the terminal may draw the filled pawn as an emoji, so the board
+   uses the outline pawn instead (see Render). Windows Terminal does: it
+   sets WT_SESSION, though WSL does not always pass that on, so any WSL
+   session counts too (WSL always sets WSL_DISTRO_NAME). *)
+let outline_pawn =
+  Sys.win32
+  || Sys.getenv_opt "WT_SESSION" <> None
+  || Sys.getenv_opt "WSL_DISTRO_NAME" <> None
+
 let terminal_shows_images () =
   match Sys.getenv_opt "TERM_PROGRAM" with
   | Some ("iTerm.app" | "WezTerm") -> true
@@ -194,7 +203,7 @@ let print_messages (reply : Session.reply) =
 
 let show s =
   print_newline ();
-  print_string (View.render s)
+  print_string (View.render ~outline_pawn s)
 
 (* ------------------------------------------------------------------ *)
 (* Actions                                                             *)
@@ -323,69 +332,81 @@ let compact_lines = 9
 let zoom_tip =
   "Tip: Ctrl and + (Cmd and + on a Mac) make the board and pieces bigger."
 
-(* The board for [s] at a terminal, leaving [reserve] lines free below it,
-   with its pictures; or [None] when there is no terminal, with --plain, or
-   when the pictures do not fit. Also returns the lines left after the
-   board and the reserve.
+(* [board_frame ~reserve options s] is the board for [s] at a terminal,
+   leaving [reserve] lines free below it, with its pictures; or [None]
+   when there is no terminal, or with --plain. Also returns the lines left
+   after the board and the reserve.
 
    With pictures, the board is as large as the window allows, since a
-   picture fills its square at any size. Without them, each piece is a
-   chess symbol, one character, which a program cannot make bigger: in a
-   large square it looks lost. So the board is the compact one, where each
-   symbol fills its square, and the player zooms the terminal to make
-   board and pieces bigger together. The zoom tip shows while the window
-   has room for a board twice as tall, and goes once it has been zoomed.
+   picture fills its square at any size. Without them, or when even the
+   smallest picture board does not fit, each piece is a chess symbol, one
+   character, which a program cannot make bigger: in a large square it
+   looks lost. So the board is the compact one, where each symbol fills
+   its square, and the player zooms the terminal to make board and pieces
+   bigger together. The zoom tip shows while the window has room for a
+   board twice as tall, and goes once it has been zoomed.
 
    A title line goes above the board. Besides naming the program, it keeps
    the board off the terminal's first line, which VS Code covers with the
    command that started the program ("sticky scroll"). *)
+(* The compact board, titled, with the zoom tip while the window has room
+   for a board twice as tall; and the lines left after it and [reserve]
+   in a window [rows] tall. [reserve] counts the title. *)
+let compact_board ~reserve ~rows s =
+  let tip = rows >= (2 * compact_lines) + reserve + 1 in
+  let board =
+    "chessOCaml\n"
+    ^ Render.ascii ~style:(Session.style s)
+        ~perspective:(Session.perspective s)
+        ~highlights:(View.highlights s) ~outline_pawn
+        (Game.board (Session.game s))
+    ^ if tip then zoom_tip ^ "\n" else ""
+  in
+  (board, "", rows - lines_in board - reserve + 1)
+
+(* The large board with pictures of the pieces, as big as fits a window
+   [rows] by [cols] leaving [reserve] lines, which count the title; or
+   [None] if even the smallest does not fit. *)
+let picture_board ~reserve ~rows ~cols s =
+  let fits size =
+    (8 * size) + reserve <= rows && 8 * ((2 * size) + 1) <= cols
+  in
+  let sizes =
+    List.init
+      (Render.max_square_size - Render.min_square_size + 1)
+      (fun i -> Render.max_square_size - i)
+  in
+  match List.find_opt fits sizes with
+  | None -> None
+  | Some size ->
+      let perspective = Session.perspective s
+      and pieces = Game.board (Session.game s) in
+      let board =
+        "chessOCaml\n"
+        ^ Render.square_board ~size ~perspective
+            ~highlights:(View.highlights s) ~glyphs:false pieces
+      and images =
+        ChessOCaml_images.Piece_images.draw ~size ~perspective ~top:2 pieces
+      in
+      Some (board, images, rows - (8 * size) - reserve)
+
 let board_frame ~reserve (options : options) s =
   let dims = if on_terminal then terminal_size () else None in
   match dims with
-  | Some (rows, _) when Session.style s <> Render.Plain && not options.images
-    ->
-      let reserve = reserve + 1 (* the title *) in
-      let tip = rows >= (2 * compact_lines) + reserve + 1 in
-      let board =
-        "chessOCaml\n"
-        ^ Render.ascii ~style:(Session.style s)
-            ~perspective:(Session.perspective s)
-            ~highlights:(View.highlights s)
-            (Game.board (Session.game s))
-        ^ if tip then zoom_tip ^ "\n" else ""
-      in
-      Some (board, "", rows - lines_in board - reserve + 1)
   | Some (rows, cols) when Session.style s <> Render.Plain -> (
       let reserve = reserve + 1 (* the title *) in
-      let fits size =
-        (8 * size) + reserve <= rows && 8 * ((2 * size) + 1) <= cols
+      let pictures =
+        if options.images then picture_board ~reserve ~rows ~cols s else None
       in
-      let sizes =
-        List.init
-          (Render.max_square_size - Render.min_square_size + 1)
-          (fun i -> Render.max_square_size - i)
-      in
-      match List.find_opt fits sizes with
-      | None -> None
-      | Some size ->
-          let perspective = Session.perspective s
-          and pieces = Game.board (Session.game s) in
-          let board =
-            "chessOCaml\n"
-            ^ Render.square_board ~size ~perspective
-                ~highlights:(View.highlights s) ~glyphs:false pieces
-          and images =
-            ChessOCaml_images.Piece_images.draw ~size ~perspective ~top:2
-              pieces
-          in
-          Some (board, images, rows - (8 * size) - reserve))
+      match pictures with
+      | Some frame -> Some frame
+      | None -> Some (compact_board ~reserve ~rows s))
   | _ -> None
 
 (* One screen: the board, then the status line, then as many moves as the
    rest of the terminal holds; see [board_frame] for which board. With
-   --plain, when pictures do not fit, or when the output is not a terminal,
-   it is the small board without a title, and the list is 12 moves at most
-   off a terminal. *)
+   --plain, or when the output is not a terminal, it is the small board
+   without a title, and the list is 12 moves at most off a terminal. *)
 let watch_frame ?(all_moves = false) options s =
   (* While the game is on, the moves that fit; once it is over, all of
      them, running on below the screen to be scrolled through. *)
@@ -405,7 +426,7 @@ let watch_frame ?(all_moves = false) options s =
       match rows with Some rows -> rows - 10 - frame_extra | None -> 12
     in
     {
-      board = View.render s;
+      board = View.render ~outline_pawn s;
       images = "";
       below = matchup ^ "\n" ^ moves move_rows;
     }
@@ -474,7 +495,8 @@ let rec play (options : options) s messages =
           else lines_of (View.move_list ~max_rows:move_rows s)
         in
         { board; images; below = View.status_line s ^ "\n\n" ^ moves ^ tail }
-    | None -> { board = View.render s; images = ""; below = "\n" ^ tail }
+    | None ->
+        { board = View.render ~outline_pawn s; images = ""; below = "\n" ^ tail }
   in
   draw frame;
   print_string "> ";
