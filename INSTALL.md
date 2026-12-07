@@ -9,7 +9,7 @@ and needs two more packages.
 | | |
 |---|---|
 | Operating system | macOS or Linux. Not tested on Windows; WSL should work. |
-| OCaml |  Built and tested on 5.3. |
+| OCaml | 5.3.0, which is what we tested. Earlier versions from 4.14 may work but we have not checked. |
 | Dune | 3.24 or later (`dune-project` declares `(lang dune 3.24)`). |
 | opam | 2.1 or later. |
 
@@ -35,8 +35,8 @@ the compiler.
 `dune test` does not.
 
 If you would rather use a switch you already have, skip the first command and
-run `opam install . --deps-only --with-test` in it. Any OCaml from 4.14
-onwards will do.
+run `opam install . --deps-only --with-test` in it. We have only tested 5.3.0,
+so a different version may need the switch above.
 
 **`dune: command not found`** after installing means the switch is not active
 in this shell. Run `eval $(opam env)` again. To avoid it in future, add that
@@ -130,8 +130,12 @@ $ dune exec chessOCaml -- --plain --bot black --seed 1
 ...
 Move 1. White to move. (The computer plays Black.)
 > e2e4
-Black plays a7a5.
+Black plays d7d6.
 ```
+
+`--seed` fixes the computer's moves for a given OCaml version. OCaml 5
+replaced the random number generator, so the same seed gives a different
+game on 4.x than on 5.x; the move above is what 5.3.0 plays.
 
 Watch it play itself:
 
@@ -201,9 +205,8 @@ report would not find the coverage files.
 These instructions were followed from scratch — new clone, new opam switch —
 by someone other than their author:
 
-
 - Name: Shehroze Kiani
-- Operating system: MacOS
-- OCaml version:version 5.3.0
+- Operating system: macOS
+- OCaml version: 5.3.0
 - Date: 12/07/2026
 - Result: Works successfully
