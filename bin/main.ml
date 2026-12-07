@@ -80,6 +80,12 @@ let vscode_images_enabled () =
 
 (* Terminals that show inline images (iTerm2's protocol): iTerm2 and
    WezTerm always, VS Code's when its settings turn images on. *)
+let terminal_shows_images () =
+  match Sys.getenv_opt "TERM_PROGRAM" with
+  | Some ("iTerm.app" | "WezTerm") -> true
+  | Some "vscode" -> vscode_images_enabled ()
+  | _ -> false
+
 (* Whether the terminal may draw the filled pawn as an emoji, so the board
    uses the outline pawn instead (see Render). Windows Terminal does: it
    sets WT_SESSION, though WSL does not always pass that on, so any WSL
@@ -88,12 +94,6 @@ let outline_pawn =
   Sys.win32
   || Sys.getenv_opt "WT_SESSION" <> None
   || Sys.getenv_opt "WSL_DISTRO_NAME" <> None
-
-let terminal_shows_images () =
-  match Sys.getenv_opt "TERM_PROGRAM" with
-  | Some ("iTerm.app" | "WezTerm") -> true
-  | Some "vscode" -> vscode_images_enabled ()
-  | _ -> false
 
 (* The names --white-bot and --black-bot accept, with the strategy each
    means and how the screen describes it. *)
@@ -332,23 +332,6 @@ let compact_lines = 9
 let zoom_tip =
   "Tip: Ctrl and + (Cmd and + on a Mac) make the board and pieces bigger."
 
-(* [board_frame ~reserve options s] is the board for [s] at a terminal,
-   leaving [reserve] lines free below it, with its pictures; or [None]
-   when there is no terminal, or with --plain. Also returns the lines left
-   after the board and the reserve.
-
-   With pictures, the board is as large as the window allows, since a
-   picture fills its square at any size. Without them, or when even the
-   smallest picture board does not fit, each piece is a chess symbol, one
-   character, which a program cannot make bigger: in a large square it
-   looks lost. So the board is the compact one, where each symbol fills
-   its square, and the player zooms the terminal to make board and pieces
-   bigger together. The zoom tip shows while the window has room for a
-   board twice as tall, and goes once it has been zoomed.
-
-   A title line goes above the board. Besides naming the program, it keeps
-   the board off the terminal's first line, which VS Code covers with the
-   command that started the program ("sticky scroll"). *)
 (* The compact board, titled, with the zoom tip while the window has room
    for a board twice as tall; and the lines left after it and [reserve]
    in a window [rows] tall. [reserve] counts the title. *)
@@ -362,7 +345,10 @@ let compact_board ~reserve ~rows s =
         (Game.board (Session.game s))
     ^ if tip then zoom_tip ^ "\n" else ""
   in
-  (board, "", rows - lines_in board - reserve + 1)
+  (* The title is counted twice, as a line of [board] and in [reserve],
+     so one of the two is taken back. [picture_board] counts the board as
+     its [8 * size] lines alone, so it has no such correction. *)
+  (board, "", rows - (lines_in board - 1) - reserve)
 
 (* The large board with pictures of the pieces, as big as fits a window
    [rows] by [cols] leaving [reserve] lines, which count the title; or
@@ -390,6 +376,23 @@ let picture_board ~reserve ~rows ~cols s =
       in
       Some (board, images, rows - (8 * size) - reserve)
 
+(* [board_frame ~reserve options s] is the board for [s] at a terminal,
+   leaving [reserve] lines free below it, with its pictures; or [None]
+   when there is no terminal, or with --plain. Also returns the lines left
+   after the board and the reserve.
+
+   With pictures, the board is as large as the window allows, since a
+   picture fills its square at any size. Without them, or when even the
+   smallest picture board does not fit, each piece is a chess symbol, one
+   character, which a program cannot make bigger: in a large square it
+   looks lost. So the board is the compact one, where each symbol fills
+   its square, and the player zooms the terminal to make board and pieces
+   bigger together. The zoom tip shows while the window has room for a
+   board twice as tall, and goes once it has been zoomed.
+
+   A title line goes above the board. Besides naming the program, it keeps
+   the board off the terminal's first line, which VS Code covers with the
+   command that started the program ("sticky scroll"). *)
 let board_frame ~reserve (options : options) s =
   let dims = if on_terminal then terminal_size () else None in
   match dims with
