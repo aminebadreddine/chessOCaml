@@ -152,14 +152,14 @@ let bg n = Printf.sprintf "\027[48;5;%dm" n
 
 (* The escape-free text of a fancy diagram of the starting position. *)
 let fancy_initial_text =
-  "8  \u{265C}  \u{265E}  \u{265D}  \u{265B}  \u{265A}  \u{265D}  \u{265E}  \u{265C} \n\
-   7  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E} \n\
+  "8  \u{2656}  \u{2658}  \u{2657}  \u{2655}  \u{2654}  \u{2657}  \u{2658}  \u{2656} \n\
+   7  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659} \n\
    6                         \n\
    5                         \n\
    4                         \n\
    3                         \n\
-   2  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E} \n\
-   1  \u{265C}  \u{265E}  \u{265D}  \u{265B}  \u{265A}  \u{265D}  \u{265E}  \u{265C} \n\
+   2  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659}  \u{2659} \n\
+   1  \u{2656}  \u{2658}  \u{2657}  \u{2655}  \u{2654}  \u{2657}  \u{2658}  \u{2656} \n\
   \   a  b  c  d  e  f  g  h \n"
 
 (* [fancy_cells line] is the raw text of each square in a fancy rank line, in
@@ -194,7 +194,7 @@ let test_render_fancy () =
        (lines drawn));
   check "fancy uses color" (contains ~sub:"\027[48;5;" drawn);
   check_string "fancy from Black mirrors the board"
-    ~expected:"1  \u{265C}  \u{265E}  \u{265D}  \u{265A}  \u{265B}  \u{265D}  \u{265E}  \u{265C} "
+    ~expected:"1  \u{2656}  \u{2658}  \u{2657}  \u{2654}  \u{2655}  \u{2657}  \u{2658}  \u{2656} "
     ~actual:
       (List.hd
          (lines
@@ -329,7 +329,7 @@ let test_render_svg () =
     ~actual:(occurrences ~sub:"class=\"piece" (Render.svg Board.empty));
   check_int "the four knights are drawn as camels" ~expected:4
     ~actual:(occurrences ~sub:"class=\"piece camel\"" start);
-  check "no knight glyph is drawn" (not (contains ~sub:"\u{265E}" start));
+  check "no knight glyph is drawn" (not (contains ~sub:"\u{2658}" start));
   (* Every piece is drawn in the same style, none as a font glyph. *)
   check "no piece is a text glyph"
     (not (contains ~sub:"<text class=\"piece" start));
@@ -1203,21 +1203,13 @@ let test_view () =
    per square, the rank number top-left in the left-hand column, the file
    letter bottom-right in the bottom row. *)
 let test_render_square_board () =
-  (* A line as a list of screen columns, counting a multi-byte character
-     as one, and keeping the text presentation selector U+FE0E, which takes
-     no room, with the character before it. *)
+  (* A line as a list of characters, counting a multi-byte one as one. *)
   let chars line =
     let rec go i acc =
       if i >= String.length line then List.rev acc
       else
-        let d = String.get_utf_8_uchar line i in
-        let n = Uchar.utf_decode_length d in
-        let c = String.sub line i n in
-        match acc with
-        | prev :: rest when Uchar.to_int (Uchar.utf_decode_uchar d) = 0xFE0E
-          ->
-            go (i + n) ((prev ^ c) :: rest)
-        | _ -> go (i + n) (c :: acc)
+        let n = Uchar.utf_decode_length (String.get_utf_8_uchar line i) in
+        go (i + n) (String.sub line i n :: acc)
     in
     go 0 []
   in
@@ -1238,7 +1230,7 @@ let test_render_square_board () =
   check_string "only the top line of a square has the rank" ~expected:" "
     ~actual:(at w3 1 1);
   check_string "at size 3 the a8 rook is a glyph in the middle"
-    ~expected:"\u{265C}" ~actual:(at w3 1 3);
+    ~expected:"\u{2656}" ~actual:(at w3 1 3);
   check_string "file a is in a1's bottom line, one column from the right"
     ~expected:"a" ~actual:(at w3 23 5);
   check_string "not in the very corner" ~expected:" " ~actual:(at w3 23 6);
@@ -1260,7 +1252,7 @@ let test_render_square_board () =
     (contains ~sub:"\027[1m1\027[22m"
        (Render.square_board ~size:5 ~perspective:Color.Black Board.initial));
   check_string "the h1 rook is a glyph in the middle of its square"
-    ~expected:"\u{265C}" ~actual:(at b5 2 5);
+    ~expected:"\u{2656}" ~actual:(at b5 2 5);
   let bare =
     lines
       (strip_ansi
