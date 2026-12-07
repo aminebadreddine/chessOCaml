@@ -171,6 +171,46 @@ let fancy =
   }
 
 (* ------------------------------------------------------------------ *)
+(* The 256-color palette                                               *)
+(* ------------------------------------------------------------------ *)
+
+(* Colors 16 to 231 are a 6 × 6 × 6 cube: [c - 16] in base 6 gives the red,
+   green and blue steps, and each step is one of these levels. Colors 232
+   to 255 are grays. Every color this module uses is one or the other. The
+   SVG board converts the Fancy style's colors with these rather than
+   choosing them again, so the terminal and the browser always show the
+   same board; the square board's piece pictures pick their grays with them. *)
+let cube_levels = [| 0; 95; 135; 175; 215; 255 |]
+
+let rgb_of_ansi c =
+  if c >= 16 && c <= 231 then
+    let i = c - 16 in
+    (cube_levels.(i / 36), cube_levels.(i / 6 mod 6), cube_levels.(i mod 6))
+  else if c >= 232 && c <= 255 then
+    (* The grayscale ramp: 24 grays from 8 to 238, 10 apart. *)
+    let level = 8 + (10 * (c - 232)) in
+    (level, level, level)
+  else invalid_arg "Render.rgb_of_ansi: not a cube or gray color"
+
+let hex_of_ansi c =
+  let r, g, b = rgb_of_ansi c in
+  Printf.sprintf "#%02x%02x%02x" r g b
+
+(* The palette's grays: black, the 24-step ramp, and white. *)
+let grays = 16 :: List.init 24 (fun i -> 232 + i) @ [ 231 ]
+
+(* The gray in the palette closest to [(r, g, b)]. *)
+let nearest_gray (r, g, b) =
+  let distance c =
+    let r', g', b' = rgb_of_ansi c in
+    let d x y = (x -. float_of_int y) ** 2. in
+    d r r' +. d g g' +. d b b'
+  in
+  List.fold_left
+    (fun best c -> if distance c < distance best then c else best)
+    16 grays
+
+(* ------------------------------------------------------------------ *)
 (* Square board: square cells, coordinates on the squares              *)
 (* ------------------------------------------------------------------ *)
 
@@ -207,9 +247,34 @@ let not_bold = "\027[22m"
 let piece_color (p : Piece.t) =
   match p.color with Color.White -> white_piece | Color.Black -> black_piece
 
+type picture = Piece.t -> width:int -> height:int -> (float * float) array array
+
+(* A piece's picture covers a square [2 * size - 1] dots on each side: one
+   column in from each side of its square, as the image pictures are, and
+   one dot down from the top, so it stands on the square's bottom edge.
+   A dot is half a line tall, about as tall as a column is wide. *)
+let picture_side size = (2 * size) - 1
+
+(* The color of a dot of a picture over the square's color [bg]: the
+   square where the piece covers less than half of the dot, and otherwise
+   the piece's own gray. Mixing the two and rounding to the palette would
+   smooth the edges, but the nearest palette color to a mix of tan and gray
+   is often pink or green, which shows as colored specks. *)
+let mix bg (coverage, lightness) =
+  if coverage < 0.5 then bg
+  else
+    let gray = 255. *. lightness in
+    nearest_gray (gray, gray, gray)
+
+(* One cell showing two dots: the top one as the foreground of "▀", the
+   bottom one as the background. *)
+let two_dots ~top ~bottom =
+  if top = bottom then background bottom ^ " "
+  else background bottom ^ foreground top ^ "\u{2580}"
+
 (* The [size] lines of one square. [rank_label] and [file_label] are the
    coordinates to print on it, if any. *)
-let square_lines ~size ~glyphs sq piece hs ~rank_label ~file_label =
+let square_lines ~size ~glyphs ?pictures sq piece hs ~rank_label ~file_label =
   let width = square_width size in
   let base = square_color sq in
   let bg =
@@ -220,11 +285,26 @@ let square_lines ~size ~glyphs sq piece hs ~rank_label ~file_label =
   in
   (* Without glyphs, pictures are drawn over the board, coordinates
      included, so the text ones are left out. *)
+  let side = picture_side size in
+  let dots =
+    match (pictures, piece) with
+    | Some draw, Some p when glyphs -> Some (draw p ~width:side ~height:side)
+    | _ -> None
+  in
+  (* The color of the dot [row] dots down and [col] columns across. *)
+  let dot dots row col =
+    let r = row - ((2 * size) - side) and c = col - 1 in
+    if r < 0 || c < 0 || c >= side then bg else mix bg dots.(r).(c)
+  in
   let char_at line col =
-    match (rank_label, file_label, piece) with
-    | Some r, _, _ when glyphs && line = 0 && col = 1 -> label r
-    | _, Some f, _ when glyphs && line = size - 1 && col = width - 2 -> label f
-    | _, _, Some p when glyphs && line = size / 2 && col = width / 2 ->
+    match (rank_label, file_label, piece, dots) with
+    | Some r, _, _, _ when glyphs && line = 0 && col = 1 -> label r
+    | _, Some f, _, _ when glyphs && line = size - 1 && col = width - 2 ->
+        label f
+    | _, _, _, Some dots ->
+        two_dots ~top:(dot dots (2 * line) col)
+          ~bottom:(dot dots ((2 * line) + 1) col)
+    | _, _, Some p, None when glyphs && line = size / 2 && col = width / 2 ->
         background bg ^ foreground (piece_color p) ^ glyph p.kind
     | _ -> background bg ^ " "
   in
@@ -243,7 +323,7 @@ let squares_in_view perspective =
        (ranks_top_down perspective))
 
 let square_board ?(size = min_square_size) ?(perspective = Color.White)
-    ?(highlights = []) ?(glyphs = true) b =
+    ?(highlights = []) ?(glyphs = true) ?pictures b =
   let size = clamp_size size in
   let buf = Buffer.create 16384 in
   let files = files_left_right perspective in
@@ -256,7 +336,7 @@ let square_board ?(size = min_square_size) ?(perspective = Color.White)
         List.map
           (fun file ->
             let sq = square ~file ~rank in
-            square_lines ~size ~glyphs sq (Board.get b sq)
+            square_lines ~size ~glyphs ?pictures sq (Board.get b sq)
               (highlights_on highlights sq)
               ~rank_label:
                 (if file = left_file then Some (string_of_int (rank + 1))
@@ -282,28 +362,6 @@ let square_layout ?(size = min_square_size) ?(perspective = Color.White) () =
 (* ------------------------------------------------------------------ *)
 (* SVG                                                                  *)
 (* ------------------------------------------------------------------ *)
-
-(* The SVG board uses the Fancy style's colors, converted from the 256-color
-   palette rather than chosen again, so the terminal and the browser always
-   show the same board.
-
-   Colors 16 to 231 are a 6 × 6 × 6 cube: [c - 16] in base 6 gives the red,
-   green and blue steps, and each step is one of these levels. Colors 232
-   to 255 are grays. Every color this module uses is one or the other. *)
-let cube_levels = [| 0; 95; 135; 175; 215; 255 |]
-
-let hex_of_ansi c =
-  if c >= 16 && c <= 231 then
-    let i = c - 16 in
-    Printf.sprintf "#%02x%02x%02x"
-      cube_levels.(i / 36)
-      cube_levels.(i / 6 mod 6)
-      cube_levels.(i mod 6)
-  else if c >= 232 && c <= 255 then
-    (* The grayscale ramp: 24 grays from 8 to 238, 10 apart. *)
-    let level = 8 + (10 * (c - 232)) in
-    Printf.sprintf "#%02x%02x%02x" level level level
-  else invalid_arg "Render.hex_of_ansi: not a cube or gray color"
 
 let square_size = 100
 

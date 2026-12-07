@@ -21,7 +21,9 @@
     At a terminal the board is drawn large and redrawn in place. Where the
     terminal can show pictures (iTerm2, WezTerm, VS Code with images turned
     on) the pieces are pictures from {!ChessOCaml_images}; [--images] and
-    [--no-images] override that guess. *)
+    [--no-images] override that guess. Elsewhere they are the same pieces
+    drawn with block characters, so they fill their squares in any
+    terminal. *)
 
 open ChessOCaml
 
@@ -160,7 +162,7 @@ let read_options () =
           " Draw pieces as pictures (iTerm2, WezTerm, VS Code)" );
         ( "--no-images",
           Arg.Clear images,
-          " Draw pieces as symbols, not pictures" );
+          " Draw pieces with block characters, not pictures" );
         ( "--delay",
           Arg.Float (fun d -> delay := d),
           "SECONDS Pause between moves with --watch (default 0.8)" );
@@ -345,7 +347,7 @@ let big_board ~reserve (options : options) s =
             "chessOCaml\n"
             ^ Render.square_board ~size ~perspective
                 ~highlights:(View.highlights s) ~glyphs:(not options.images)
-                pieces
+                ~pictures:ChessOCaml_images.Piece_dots.picture pieces
           and images =
             if options.images then
               ChessOCaml_images.Piece_images.draw ~size ~perspective ~top:2

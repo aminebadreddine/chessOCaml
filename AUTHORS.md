@@ -20,7 +20,9 @@ was merged.
 ## Artwork
 
 The pictures of the pieces drawn in terminals that show images
-(`images/piece_art.ml`) are the "cburnett"
+(`images/piece_art.ml`), and the same pieces as small grids of dots for
+other terminals (`images/piece_pixels.ml`, generated from them by
+`images/tools/make_piece_pixels.py`), are the "cburnett"
 set by [Colin M.L. Burnett](https://en.wikipedia.org/wiki/User:Cburnett),
 licensed under the [GNU GPL, version 2 or later](https://www.gnu.org/licenses/gpl-2.0.txt),
 taken from [lichess](https://github.com/lichess-org/lila/tree/master/public/piece/cburnett).

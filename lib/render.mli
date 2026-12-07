@@ -56,14 +56,23 @@ val min_square_size : int
 val max_square_size : int
 (** The largest square {!square_board} draws: 12 lines tall. *)
 
+type picture = Piece.t -> width:int -> height:int -> (float * float) array array
+(** A way to draw a piece as a grid of dots, for {!square_board}.
+    [draw p ~width ~height] is [height] rows of [width] dots, from the top
+    left. Each dot is [(coverage, lightness)]: how much of the dot the piece
+    covers and how light the piece is there, both from 0 to 1 (0 is black).
+    The ["images"] library has one made from the pieces' pictures. *)
+
 val square_board :
   ?size:int ->
   ?perspective:Color.t ->
   ?highlights:(Square.t * highlight) list ->
   ?glyphs:bool ->
+  ?pictures:picture ->
   Board.t ->
   string
-(** [square_board ?size ?perspective ?highlights ?glyphs b] is a large,
+(** [square_board ?size ?perspective ?highlights ?glyphs ?pictures b] is a
+    large,
     colored diagram of [b] laid out as chess sites do. Each square is [size]
     lines tall and [2 * size + 1] characters wide, which looks square in a
     terminal, so the board is [8 * size] lines by [8 * (2 * size + 1)]
@@ -74,10 +83,19 @@ val square_board :
     board, in bold: the rank number in the top line of each square in the
     left-hand column, one column in from the left, and the file letter in
     the bottom line of each square in the bottom row, one column in from
-    the right. Each piece is its glyph in the middle of its square; with
-    [~glyphs:false] the squares are left empty, coordinates included, for
-    pictures of the pieces and coordinates to be drawn over them (see
-    {!square_layout}).
+    the right.
+
+    Each piece is its glyph in the middle of its square, unless [pictures]
+    is given: then it is a picture that fills the square, drawn with ["▀"]
+    characters, two dots to a character, colored from the 256-color palette.
+    The picture is [2 * size - 1] dots on each side, one column in from each
+    side of the square and standing on its bottom edge; the coordinates are
+    printed over it. A text glyph is one character however big the square
+    is, so pictures are what keep the pieces in proportion on a large board.
+
+    With [~glyphs:false] the squares are left empty, coordinates included,
+    for pictures of the pieces and coordinates to be drawn over them (see
+    {!square_layout}); [pictures] is then ignored.
 
     [perspective] and [highlights] work as in {!ascii} with the [Fancy]
     style. Every line ends in a color reset and ['\n']. *)
