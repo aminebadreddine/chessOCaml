@@ -18,12 +18,12 @@
                [--images | --no-images]
     v}
 
-    At a terminal the board is drawn large and redrawn in place. Where the
-    terminal can show pictures (iTerm2, WezTerm, VS Code with images turned
-    on) the pieces are pictures from {!ChessOCaml_images}; [--images] and
-    [--no-images] override that guess. Elsewhere they are pixel art drawn
-    with block characters ({!Pixel_art}), so they fill their squares in any
-    terminal. *)
+    At a terminal the board is redrawn in place. Where the terminal can
+    show pictures (iTerm2, WezTerm, VS Code with images turned on) it is
+    drawn large, with pictures of the pieces from {!ChessOCaml_images};
+    elsewhere it is the compact board of chess symbols, which the player
+    makes bigger by zooming the terminal. [--images] and [--no-images]
+    override that guess. *)
 
 open ChessOCaml
 
@@ -162,7 +162,7 @@ let read_options () =
           " Draw pieces as pictures (iTerm2, WezTerm, VS Code)" );
         ( "--no-images",
           Arg.Clear images,
-          " Draw pieces as pixel art, not pictures" );
+          " Draw pieces as symbols, not pictures" );
         ( "--delay",
           Arg.Float (fun d -> delay := d),
           "SECONDS Pause between moves with --watch (default 0.8)" );
@@ -317,17 +317,44 @@ let terminal_size () =
 let frame_extra = 4
 let min_move_rows = 0
 
-(* The large board for [s], sized so that [reserve] lines are left free
-   below it, with its pictures; or [None] when it is not wanted (--plain,
-   or output that is not a terminal) or does not fit. Also returns the
-   lines left after the board and the reserve.
+(* Lines the compact board takes: eight ranks and the file letters. *)
+let compact_lines = 9
+
+let zoom_tip =
+  "Tip: Ctrl and + (Cmd and + on a Mac) make the board and pieces bigger."
+
+(* The board for [s] at a terminal, leaving [reserve] lines free below it,
+   with its pictures; or [None] when there is no terminal, with --plain, or
+   when the pictures do not fit. Also returns the lines left after the
+   board and the reserve.
+
+   With pictures, the board is as large as the window allows, since a
+   picture fills its square at any size. Without them, each piece is a
+   chess symbol, one character, which a program cannot make bigger: in a
+   large square it looks lost. So the board is the compact one, where each
+   symbol fills its square, and the player zooms the terminal to make
+   board and pieces bigger together. The zoom tip shows while the window
+   has room for a board twice as tall, and goes once it has been zoomed.
 
    A title line goes above the board. Besides naming the program, it keeps
    the board off the terminal's first line, which VS Code covers with the
    command that started the program ("sticky scroll"). *)
-let big_board ~reserve (options : options) s =
+let board_frame ~reserve (options : options) s =
   let dims = if on_terminal then terminal_size () else None in
   match dims with
+  | Some (rows, _) when Session.style s <> Render.Plain && not options.images
+    ->
+      let reserve = reserve + 1 (* the title *) in
+      let tip = rows >= (2 * compact_lines) + reserve + 1 in
+      let board =
+        "chessOCaml\n"
+        ^ Render.ascii ~style:(Session.style s)
+            ~perspective:(Session.perspective s)
+            ~highlights:(View.highlights s)
+            (Game.board (Session.game s))
+        ^ if tip then zoom_tip ^ "\n" else ""
+      in
+      Some (board, "", rows - lines_in board - reserve + 1)
   | Some (rows, cols) when Session.style s <> Render.Plain -> (
       let reserve = reserve + 1 (* the title *) in
       let fits size =
@@ -346,21 +373,19 @@ let big_board ~reserve (options : options) s =
           let board =
             "chessOCaml\n"
             ^ Render.square_board ~size ~perspective
-                ~highlights:(View.highlights s) ~glyphs:(not options.images)
-                ~pixel_art:true pieces
+                ~highlights:(View.highlights s) ~glyphs:false pieces
           and images =
-            if options.images then
-              ChessOCaml_images.Piece_images.draw ~size ~perspective ~top:2
-                pieces
-            else ""
+            ChessOCaml_images.Piece_images.draw ~size ~perspective ~top:2
+              pieces
           in
           Some (board, images, rows - (8 * size) - reserve))
   | _ -> None
 
 (* One screen: the board, then the status line, then as many moves as the
-   rest of the terminal holds. The square board is used when it fits; with
-   --plain, in a very small terminal, or when the output is not a terminal,
-   it is the small board, and the list is 12 moves at most off a terminal. *)
+   rest of the terminal holds; see [board_frame] for which board. With
+   --plain, when pictures do not fit, or when the output is not a terminal,
+   it is the small board without a title, and the list is 12 moves at most
+   off a terminal. *)
 let watch_frame ?(all_moves = false) options s =
   (* While the game is on, the moves that fit; once it is over, all of
      them, running on below the screen to be scrolled through. *)
@@ -385,7 +410,7 @@ let watch_frame ?(all_moves = false) options s =
       below = matchup ^ "\n" ^ moves move_rows;
     }
   in
-  match big_board ~reserve:(frame_extra + min_move_rows) options s with
+  match board_frame ~reserve:(frame_extra + min_move_rows) options s with
   | Some (board, images, move_rows) ->
       {
         board;
@@ -442,7 +467,7 @@ let rec play (options : options) s messages =
   let reserve = 4 + List.length messages in
   let tail = lines_of messages in
   let frame =
-    match big_board ~reserve options s with
+    match board_frame ~reserve options s with
     | Some (board, images, move_rows) ->
         let moves =
           if move_rows < 2 then ""

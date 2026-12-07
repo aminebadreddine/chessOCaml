@@ -1342,69 +1342,6 @@ let test_view_move_list () =
   check_int "a list that fits is left whole" ~expected:4
     ~actual:(List.length (View.move_list ~max_rows:4 long))
 
-(* The pixel art pieces, and the square board drawing them. *)
-let test_pixel_art () =
-  let kinds = Piece.[ Pawn; Knight; Bishop; Rook; Queen; King ] in
-  List.iter
-    (fun w ->
-      List.iter
-        (fun kind ->
-          let d = Pixel_art.drawing kind w in
-          let name = Printf.sprintf "%c at width %d" (Piece.kind_to_char kind) w in
-          check_int (name ^ " is one dot taller than wide") ~expected:(w + 1)
-            ~actual:(Array.length d);
-          check (name ^ " has every row as wide as asked")
-            (Array.for_all (fun row -> Array.length row = w) d);
-          check (name ^ " stands on the bottom row")
-            (Array.exists (( <> ) Pixel_art.Empty) d.(w)))
-        kinds)
-    Pixel_art.widths;
-  check "there is no drawing 6 dots wide"
-    (match Pixel_art.drawing Pawn 6 with
-    | exception Invalid_argument _ -> true
-    | _ -> false);
-  let box w h kind = Pixel_art.fit kind ~width:w ~height:h in
-  check "a box that is exactly a drawing's size holds that drawing"
-    (box 7 8 Rook = Pixel_art.drawing Rook 7);
-  let wide = box 9 8 King in
-  check "a wider box centers the drawing, leaving the outer columns empty"
-    (Array.for_all (fun row -> row.(0) = Pixel_art.Empty && row.(8) = Pixel_art.Empty) wide
-    && Array.map (fun row -> Array.sub row 1 7) wide = Pixel_art.drawing King 7);
-  let tall = box 7 10 Pawn in
-  check "a taller box leaves the top rows empty and stands on the bottom"
-    (Array.sub tall 2 8 = Pixel_art.drawing Pawn 7
-    && Array.for_all (( = ) Pixel_art.Empty) tall.(0));
-  (* size 12: 23 by 24 dots, the 11-dot drawing at twice the size *)
-  let big = box 23 24 Queen and q = Pixel_art.drawing Queen 11 in
-  check "a box over twice as wide doubles the 11-dot drawing"
-    (List.for_all
-       (fun (r, c) -> big.(r).(c) = q.(r / 2).(c / 2))
-       (List.concat_map
-          (fun r -> List.init 22 (fun c -> (r, c)))
-          (List.init 24 Fun.id)));
-  check "a box too small for any drawing is empty"
-    (Array.for_all (Array.for_all (( = ) Pixel_art.Empty)) (box 4 5 King));
-
-  let a1_rook =
-    Board.set Board.empty
-      (Option.get (Square.of_string "a1"))
-      (Some { Piece.color = White; kind = Rook })
-  in
-  let drawn = Render.square_board ~size:4 ~pixel_art:true a1_rook in
-  check "pixel art is drawn with half blocks" (contains ~sub:"\u{2580}" drawn);
-  check "pixel art replaces the glyph" (not (contains ~sub:"\u{2656}" drawn));
-  check "a white piece's body is white" (contains ~sub:"\027[48;5;231m" drawn);
-  check "the coordinates are still printed"
-    (contains ~sub:"\027[1m1\027[22m" drawn
-    && contains ~sub:"\027[1ma\027[22m" drawn);
-  check "without glyphs there is no pixel art either"
-    (not
-       (contains ~sub:"\u{2580}"
-          (Render.square_board ~size:4 ~glyphs:false ~pixel_art:true a1_rook)));
-  check "pixel art keeps the board's size"
-    (List.length (lines (Render.square_board ~size:4 ~pixel_art:true Board.initial))
-     = 32)
-
 (* Pictures of the pieces, drawn over the square board. *)
 let test_piece_images () =
   let open ChessOCaml_images in
@@ -1477,7 +1414,6 @@ let suite =
          "view: describing a move" >:: (fun _ -> test_view_describe_move ());
          "render: square board" >:: (fun _ -> test_render_square_board ());
          "images: pieces" >:: (fun _ -> test_piece_images ());
-         "pixel art" >:: (fun _ -> test_pixel_art ());
          "click" >:: (fun _ -> test_click ());
        ]
 

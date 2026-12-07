@@ -61,11 +61,9 @@ val square_board :
   ?perspective:Color.t ->
   ?highlights:(Square.t * highlight) list ->
   ?glyphs:bool ->
-  ?pixel_art:bool ->
   Board.t ->
   string
-(** [square_board ?size ?perspective ?highlights ?glyphs ?pixel_art b] is a
-    large,
+(** [square_board ?size ?perspective ?highlights ?glyphs b] is a large,
     colored diagram of [b] laid out as chess sites do. Each square is [size]
     lines tall and [2 * size + 1] characters wide, which looks square in a
     terminal, so the board is [8 * size] lines by [8 * (2 * size + 1)]
@@ -76,19 +74,10 @@ val square_board :
     board, in bold: the rank number in the top line of each square in the
     left-hand column, one column in from the left, and the file letter in
     the bottom line of each square in the bottom row, one column in from
-    the right.
-
-    Each piece is its glyph in the middle of its square, unless
-    [~pixel_art:true]: then it is its {!Pixel_art} drawing, filling the
-    square, made of ["▀"] characters that show two dots each. The drawing
-    fits a box [2 * size - 1] dots wide, one column in from each side of the
-    square, and [2 * size] dots tall; the coordinates are printed over it.
-    A glyph is one character however big the square is, so pixel art is
-    what keeps the pieces in proportion on a large board.
-
-    With [~glyphs:false] the squares are left empty, coordinates included,
-    for pictures of the pieces and coordinates to be drawn over them (see
-    {!square_layout}); [pixel_art] is then ignored.
+    the right. Each piece is its glyph in the middle of its square; with
+    [~glyphs:false] the squares are left empty, coordinates included, for
+    pictures of the pieces and coordinates to be drawn over them (see
+    {!square_layout}).
 
     [perspective] and [highlights] work as in {!ascii} with the [Fancy]
     style. Every line ends in a color reset and ['\n']. *)

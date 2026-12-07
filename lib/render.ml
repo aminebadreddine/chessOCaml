@@ -207,31 +207,9 @@ let not_bold = "\027[22m"
 let piece_color (p : Piece.t) =
   match p.color with Color.White -> white_piece | Color.Black -> black_piece
 
-(* Pixel art: a piece fills a box one column in from each side of its
-   square, as the image pictures do, and as tall as the square. Each
-   character shows two dots, one above the other: a dot is half a line
-   tall, about as tall as a column is wide, so the drawings keep their
-   shape. *)
-let art_width size = (2 * size) - 1
-let art_height size = 2 * size
-
-(* The palette color of a dot of [p]'s drawing on a square of color [bg]. *)
-let dot_color (p : Piece.t) bg : Pixel_art.dot -> int = function
-  | Empty -> bg
-  | Body -> piece_color p
-  | Detail -> ( match p.color with White -> black_piece | Black -> 250)
-  | Outline -> black_piece
-
-(* One character showing two dots: the top one as the foreground of "▀",
-   the bottom one as the background. *)
-let two_dots ~top ~bottom =
-  if top = bottom then background bottom ^ " "
-  else background bottom ^ foreground top ^ "\u{2580}"
-
 (* The [size] lines of one square. [rank_label] and [file_label] are the
    coordinates to print on it, if any. *)
-let square_lines ~size ~glyphs ~pixel_art sq piece hs ~rank_label
-    ~file_label =
+let square_lines ~size ~glyphs sq piece hs ~rank_label ~file_label =
   let width = square_width size in
   let base = square_color sq in
   let bg =
@@ -242,30 +220,11 @@ let square_lines ~size ~glyphs ~pixel_art sq piece hs ~rank_label
   in
   (* Without glyphs, pictures are drawn over the board, coordinates
      included, so the text ones are left out. *)
-  let art =
-    match piece with
-    | Some (p : Piece.t) when glyphs && pixel_art ->
-        Some
-          ( p,
-            Pixel_art.fit p.kind ~width:(art_width size)
-              ~height:(art_height size) )
-    | _ -> None
-  in
-  (* The color of the dot [row] dots down and [col] columns across. *)
-  let dot (p, dots) row col =
-    let c = col - 1 in
-    if c < 0 || c >= art_width size then bg else dot_color p bg dots.(row).(c)
-  in
   let char_at line col =
-    match (rank_label, file_label, piece, art) with
-    | Some r, _, _, _ when glyphs && line = 0 && col = 1 -> label r
-    | _, Some f, _, _ when glyphs && line = size - 1 && col = width - 2 ->
-        label f
-    | _, _, _, Some art ->
-        two_dots
-          ~top:(dot art (2 * line) col)
-          ~bottom:(dot art ((2 * line) + 1) col)
-    | _, _, Some p, None when glyphs && line = size / 2 && col = width / 2 ->
+    match (rank_label, file_label, piece) with
+    | Some r, _, _ when glyphs && line = 0 && col = 1 -> label r
+    | _, Some f, _ when glyphs && line = size - 1 && col = width - 2 -> label f
+    | _, _, Some p when glyphs && line = size / 2 && col = width / 2 ->
         background bg ^ foreground (piece_color p) ^ glyph p.kind
     | _ -> background bg ^ " "
   in
@@ -284,7 +243,7 @@ let squares_in_view perspective =
        (ranks_top_down perspective))
 
 let square_board ?(size = min_square_size) ?(perspective = Color.White)
-    ?(highlights = []) ?(glyphs = true) ?(pixel_art = false) b =
+    ?(highlights = []) ?(glyphs = true) b =
   let size = clamp_size size in
   let buf = Buffer.create 16384 in
   let files = files_left_right perspective in
@@ -297,7 +256,7 @@ let square_board ?(size = min_square_size) ?(perspective = Color.White)
         List.map
           (fun file ->
             let sq = square ~file ~rank in
-            square_lines ~size ~glyphs ~pixel_art sq (Board.get b sq)
+            square_lines ~size ~glyphs sq (Board.get b sq)
               (highlights_on highlights sq)
               ~rank_label:
                 (if file = left_file then Some (string_of_int (rank + 1))

@@ -18,13 +18,16 @@ dependencies point downward only, everything is immutable, every module has an
 
 `dune exec chessOCaml` first asks who plays White and who plays Black: you,
 or the computer at one of its three levels. If both are the computer, you
-watch the game. At a terminal the board is drawn large, sized to the
-window (when it fits), with the moves so far in standard notation
-(`1. e4 e5`) under it.
+watch the game. The moves so far are shown in standard notation
+(`1. e4 e5`) under the board.
+
 Terminals that can show pictures (iTerm2, WezTerm, VS Code with
-`terminal.integrated.enableImages` on) draw the pieces as pictures; every
-other terminal, Windows Terminal and macOS Terminal included, draws them as
-pixel art made of block characters, so they fill their squares there too.
+`terminal.integrated.enableImages` on) draw a large board, sized to the
+window, with pictures of the pieces. Other terminals, such as macOS
+Terminal and Windows Terminal, draw a compact board of chess symbols: a
+program cannot make a symbol bigger, so the squares are sized to fit it.
+To make that board bigger, zoom the terminal (Ctrl and +, or Cmd and + on
+a Mac); a tip under the board says so while there is room.
 
 `--bot`, `--level` and `--watch` skip the questions, and so does input that
 is not typed at a terminal, such as a file piped in.
@@ -56,7 +59,7 @@ Options go after `--`, as in `dune exec chessOCaml -- --bot black`:
 | `--watch` | watch the computer play both sides |
 | `--white-bot S`, `--black-bot S` | with `--watch`, how the computer plays that side: `random`, `greedy` or `avoid` (the default) |
 | `--delay SECONDS` | with `--watch`, the pause between moves (0.8 by default) |
-| `--images`, `--no-images` | draw the pieces as pictures, or as pixel art, whatever the terminal seems to support |
+| `--images`, `--no-images` | draw the pieces as pictures, or as symbols, whatever the terminal seems to support |
 
 ### Pictures of the pieces
 
@@ -70,12 +73,9 @@ terminal can show them too, once two settings are on (Cmd/Ctrl+Shift+P, then
 ```
 
 Open a new terminal afterwards. The program reads these settings and draws
-pictures when they are on; elsewhere, or with `--no-images`, the pieces are
-pixel art, drawn by hand for each size of square and printed with the block
-character `▀`, two colored dots to a character. `--images` forces pictures,
-for a terminal that can show them but is not recognised, such as WezTerm
-running WSL. The small board, used when the window is too small for the
-large one, shows each piece as a chess symbol.
+pictures when they are on; elsewhere, or with `--no-images`, the board is the
+compact one, with the pieces as chess symbols. `--images` forces pictures, for a terminal that can show them but
+is not recognised, such as WezTerm running WSL.
 
 ## Play in the browser
 

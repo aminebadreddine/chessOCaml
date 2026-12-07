@@ -142,7 +142,7 @@ A bad option is refused with status 2.
     --black-bot {random|greedy|avoid}
                     How the computer plays Black with --watch (default avoid)
     --images        Draw pieces as pictures (iTerm2, WezTerm, VS Code)
-    --no-images     Draw pieces as pixel art, not pictures
+    --no-images     Draw pieces as symbols, not pictures
     --delay SECONDS Pause between moves with --watch (default 0.8)
     -help           Display this list of options
     --help          Display this list of options
