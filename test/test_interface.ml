@@ -1377,17 +1377,19 @@ let test_piece_images () =
     in
     go 0 0
   in
-  check_int "a picture per square, one per piece and one per coordinate"
-    ~expected:(64 + 32 + 16)
+  check_int "one picture per square and one per coordinate"
+    ~expected:(64 + 16)
     ~actual:(count "\027]1337;File=" images);
   let light = 180 and dark = 137 in
   let solid c = "preserveAspectRatio=0:" ^ Square_art.solid c ^ "\007" in
-  check_int "every square is filled with its color first" ~expected:64
+  check_int "the 32 empty squares are just their color" ~expected:32
     ~actual:(count (solid light) images + count (solid dark) images);
-  check "the a8 rook's picture starts one column into its square"
-    (contains ~sub:"\027[1;2H\027]1337;File=" images);
-  check "a piece is as tall as its square, leaving its outer columns free"
-    (contains ~sub:"width=9;height=5" images);
+  check "the a8 rook's picture starts at its square's corner"
+    (contains ~sub:"\027[1;1H\027]1337;File=" images);
+  check "a square's picture fills the whole square"
+    (contains ~sub:"width=11;height=5" images);
+  check "no picture is one column wide"
+    (not (contains ~sub:"width=1;" images));
   check "the a8 rook is drawn on a8's light color"
     (contains
        ~sub:(Square_art.piece ~background:light { color = Black; kind = Rook })
@@ -1397,24 +1399,24 @@ let test_piece_images () =
        ~sub:(Square_art.piece ~background:dark { color = Black; kind = Knight })
        images);
   let coordinate background c =
-    "width=1;height=1;preserveAspectRatio=0:"
+    "width=2;height=1;preserveAspectRatio=0:"
     ^ Square_art.coordinate ~background c
   in
-  check "rank 8 is a one-cell picture in a8's top-left cell, on a8's color"
+  check "rank 8 is a two-cell picture from a8's top-left cell, on a8's color"
     (contains ~sub:"\027[1;1H\027]1337;File=inline=1;size=" images
     && contains ~sub:(coordinate light '8') images);
-  check "file h is in h1's bottom-right cell, on h1's color"
-    (contains ~sub:"\027[40;88H\027]1337;File=" images
+  check "file h is a two-cell picture ending in h1's bottom-right cell"
+    (contains ~sub:"\027[40;87H\027]1337;File=" images
     && contains ~sub:(coordinate light 'h') images);
   check "the a1 rook from Black's side is at the top-right"
-    (contains ~sub:"\027[1;79H"
+    (contains ~sub:"\027[1;78H"
        (Piece_images.draw ~size:5 ~perspective:Color.Black Board.initial));
   let empty = Piece_images.draw Board.empty in
   check_int "an empty board gets a picture per square, which clears old ones"
     ~expected:(64 + 16)
     ~actual:(count "\027]1337;File=" empty);
-  (* A highlighted square: its picture and its piece take the highlight's
-     color, so the highlight shows under the pictures too. *)
+  (* A highlighted square: its picture, with its piece, is on the
+     highlight's color, so the highlight shows in the pictures too. *)
   let e2 = Option.get (Square.of_string "e2") in
   let selected = Render.square_background ~highlights:[ (e2, Selected) ] e2 in
   check_int "a selected square is the selected color" ~expected:75
@@ -1422,9 +1424,7 @@ let test_piece_images () =
   let highlighted =
     Piece_images.draw ~size:5 ~highlights:[ (e2, Selected) ] Board.initial
   in
-  check "a selected square is filled with the selected color"
-    (contains ~sub:(solid selected) highlighted);
-  check "and its piece is drawn on that color"
+  check "a selected square's piece is drawn on the selected color"
     (contains
        ~sub:(Square_art.piece ~background:selected { color = White; kind = Pawn })
        highlighted);
