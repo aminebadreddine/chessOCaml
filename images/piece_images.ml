@@ -21,45 +21,46 @@ let draw ?(size = Render.min_square_size) ?perspective ?(highlights = [])
   let bottom_row = 7 * height in
   Render.square_layout ~size ?perspective ()
   |> List.map (fun (sq, line, column) ->
-         let at line column =
-           Printf.sprintf "\027[%d;%dH" (top + line) (left + column)
+         (* A picture [w] columns by [h] lines with its top-left corner
+            [dl] lines and [dc] columns into the square. *)
+         let picture ~dl ~dc ~w ~h png =
+           Printf.sprintf "\027[%d;%dH" (top + line + dl) (left + column + dc)
+           ^ inline_image ~width:w ~height:h png
          in
          (* Every picture is opaque, on the square's own color: terminals
             such as iTerm2 show their own background through a transparent
             picture, not the color of the cells under it. *)
          let background = Render.square_background ~highlights sq in
-         (* First the whole square in its color. This also replaces
-            whatever picture was there before, such as a piece that has
-            moved away: a terminal keeps showing a picture until another
-            covers it. *)
+         (* The whole square is one picture: its piece with the side
+            margins in the picture, or just its color. Every frame covers
+            every square again, which also replaces the picture of a piece
+            that has moved away: a terminal keeps showing a picture until
+            another covers it. *)
          let square =
-           at line column
-           ^ inline_image ~width ~height (Square_art.solid background)
+           picture ~dl:0 ~dc:0 ~w:width ~h:height
+             (match Board.get b sq with
+             | Some p -> Square_art.piece ~background p
+             | None -> Square_art.solid background)
          in
-         let piece =
-           match Board.get b sq with
-           | Some p ->
-               (* One column in from each side, as tall as the square: the
-                  outer columns are left for the coordinates. *)
-               at line (column + 1)
-               ^ inline_image ~width:(width - 2) ~height
-                   (Square_art.piece ~background p)
-           | None -> ""
-         in
-         let label line column c =
-           at line column
-           ^ inline_image ~width:1 ~height:1
-               (Square_art.coordinate ~background c)
-         in
+         (* The coordinates go over the square's corners, each a picture
+            two cells wide with the character in the corner cell: the rank
+            number in the top-left cell of each square in the left-hand
+            column, the file letter in the bottom-right cell of each square
+            in the bottom row, each placed exactly on the square's diagonal.
+            Never one cell wide: iTerm2 wipes out the cell to the right of
+            a one-column picture when that cell is the edge of another
+            picture. *)
+         let label c = Square_art.coordinate ~background c in
          let rank_label =
            if column = 0 then
-             label line column (Char.chr (Char.code '1' + Square.rank sq))
+             picture ~dl:0 ~dc:0 ~w:2 ~h:1
+               (label (Char.chr (Char.code '1' + Square.rank sq)))
            else ""
          and file_label =
            if line = bottom_row then
-             label (line + height - 1) (column + width - 1)
-               (Char.chr (Char.code 'a' + Square.file sq))
+             picture ~dl:(height - 1) ~dc:(width - 2) ~w:2 ~h:1
+               (label (Char.chr (Char.code 'a' + Square.file sq)))
            else ""
          in
-         square ^ piece ^ rank_label ^ file_label)
+         square ^ rank_label ^ file_label)
   |> String.concat ""

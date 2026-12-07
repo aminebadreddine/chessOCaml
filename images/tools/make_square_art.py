@@ -11,6 +11,13 @@ transparent picture, not the color of the cells under it, which left the
 board's squares dark. Run it again whenever those pictures or the square
 colors change.
 
+The pictures are laid out for Piece_images, which never uses a picture
+one column wide: iTerm2 wipes out the cell to the right of such a picture
+when that cell is the edge of another picture. So a piece is drawn on a
+canvas as wide as its whole square, with the side margins in the picture
+(PIECE_CANVAS), and a coordinate on a canvas two cells wide: a rank number
+in the left cell, a file letter in the right one.
+
 Each picture is reduced to a palette of COLORS colors, which keeps the file
 small: the pictures are black, white and gray over one flat color.
 """
@@ -27,6 +34,11 @@ from PIL import Image
 # Render.square_colors.
 BACKGROUNDS = [180, 137, 186, 75, 114, 203]
 COLORS = 64
+# A square of size 6 is 13 columns by 6 lines, and its piece filled the 11
+# columns inside its outer ones: so the piece, 192 pixels square, is drawn
+# 176 wide in the middle of a 208 by 192 canvas.
+PIECE_CANVAS = (208, 192)
+PIECE_WIDTH = 176
 PIECES = "images/piece_art.ml"
 COORDINATES = "images/coordinate_art.ml"
 OUTPUT = "images/square_art.ml"
@@ -51,10 +63,11 @@ def png(source, pattern):
     return Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGBA")
 
 
-def on(picture, background):
-    """[picture] drawn on a flat [background], as a small palette PNG."""
-    flat = Image.new("RGBA", picture.size, rgb(background) + (255,))
-    flat.alpha_composite(picture)
+def on(picture, background, canvas=None, at=(0, 0)):
+    """[picture] drawn on a flat [background], as a small palette PNG: on a
+    canvas of its own size, or of size [canvas] with it at [at]."""
+    flat = Image.new("RGBA", canvas or picture.size, rgb(background) + (255,))
+    flat.alpha_composite(picture, at)
     small = flat.convert("RGB").quantize(colors=COLORS)
     out = io.BytesIO()
     small.save(out, format="PNG", optimize=True)
@@ -91,11 +104,20 @@ def main():
     for bg in BACKGROUNDS:
         for name in NAMES:
             picture = png(pieces, rf'let {name} =\s*String.concat ""\s*\[(.*?)\]')
-            parts.append(f"let {name}_{bg} =\n  {concat(on(picture, bg))}\n")
+            picture = picture.resize((PIECE_WIDTH, picture.size[1]), Image.LANCZOS)
+            at = ((PIECE_CANVAS[0] - PIECE_WIDTH) // 2, 0)
+            parts.append(
+                f"let {name}_{bg} =\n  {concat(on(picture, bg, PIECE_CANVAS, at))}\n"
+            )
         for label in LABELS:
             name = ("rank_" if label.isdigit() else "file_") + label
             picture = png(coordinates, rf'let {name} =\s*String.concat ""\s*\[(.*?)\]')
-            parts.append(f"let label_{label}_{bg} =\n  {concat(on(picture, bg))}\n")
+            width, height = picture.size
+            at = (0, 0) if label.isdigit() else (width, 0)
+            parts.append(
+                f"let label_{label}_{bg} =\n"
+                f"  {concat(on(picture, bg, (2 * width, height), at))}\n"
+            )
         parts.append(f'let solid_{bg} = "{solid(bg)}"\n')
         solid_cases.append(f"  | {bg} -> solid_{bg}")
     for name in NAMES:
