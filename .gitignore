@@ -1,7 +1,6 @@
 _build/
 _build_web/
 *.install
-*.svg
 .DS_Store
 .merlin
 

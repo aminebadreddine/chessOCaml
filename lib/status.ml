@@ -5,7 +5,6 @@ type draw_reason =
   | Fifty_move
   | Threefold_repetition
   | Insufficient_material
-  | Agreement
 
 type t =
   | Ongoing
@@ -22,7 +21,6 @@ let reason_to_string = function
   | Fifty_move -> "the fifty-move rule"
   | Threefold_repetition -> "threefold repetition"
   | Insufficient_material -> "insufficient material"
-  | Agreement -> "agreement"
 
 let to_string = function
   | Ongoing -> "ongoing"

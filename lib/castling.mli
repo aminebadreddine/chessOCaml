@@ -33,6 +33,7 @@ val remove_color : t -> Color.t -> t
     moves. *)
 
 val equal : t -> t -> bool
+(** [equal t1 t2] is whether the two sets of rights are the same. *)
 
 val to_string : t -> string
 (** [to_string t] is the FEN field: ["KQkq"], a subset in that order, or ["-"]
