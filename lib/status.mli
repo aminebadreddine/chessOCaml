@@ -7,7 +7,6 @@ type draw_reason =
   | Fifty_move
   | Threefold_repetition
   | Insufficient_material
-  | Agreement
 
 type t =
   | Ongoing
