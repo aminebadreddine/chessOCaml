@@ -209,8 +209,8 @@ by someone other than their author:
   Result:         Build, tests and a game all worked as written above.
 -->
 
-- Name:
-- Operating system:
-- OCaml version:
-- Date:
-- Result:
+- Name: Yedidia Alebachew
+- Operating system: MacOS
+- OCaml version:version 5.3.0
+- Date: 12/07/2026
+- Result: Works successfully
