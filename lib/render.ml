@@ -95,14 +95,21 @@ let plain =
 (* ------------------------------------------------------------------ *)
 
 (* Both sides use the filled glyphs: the outline ones are hard to see on a
-   dark square. The side is told apart by the glyph's color instead. *)
+   dark square. The side is told apart by the glyph's color instead.
+
+   The pawn needs one more character. U+265F is the only chess symbol that
+   Unicode also lists as an emoji, and some terminals, Windows Terminal
+   among them, draw it as a colored emoji pawn, so it ignores our color and
+   does not match the other pieces. U+FE0E, the text presentation selector,
+   asks for the plain text glyph instead. It takes no room on screen, so
+   the board's columns still line up. *)
 let glyph = function
   | Piece.King -> "\u{265A}"
   | Piece.Queen -> "\u{265B}"
   | Piece.Rook -> "\u{265C}"
   | Piece.Bishop -> "\u{265D}"
   | Piece.Knight -> "\u{265E}"
-  | Piece.Pawn -> "\u{265F}"
+  | Piece.Pawn -> "\u{265F}\u{FE0E}"
 
 (* Colors from the 256-color ANSI palette. *)
 let light_square = 180

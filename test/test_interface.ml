@@ -153,12 +153,12 @@ let bg n = Printf.sprintf "\027[48;5;%dm" n
 (* The escape-free text of a fancy diagram of the starting position. *)
 let fancy_initial_text =
   "8  \u{265C}  \u{265E}  \u{265D}  \u{265B}  \u{265A}  \u{265D}  \u{265E}  \u{265C} \n\
-   7  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F} \n\
+   7  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E} \n\
    6                         \n\
    5                         \n\
    4                         \n\
    3                         \n\
-   2  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F}  \u{265F} \n\
+   2  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E}  \u{265F}\u{FE0E} \n\
    1  \u{265C}  \u{265E}  \u{265D}  \u{265B}  \u{265A}  \u{265D}  \u{265E}  \u{265C} \n\
   \   a  b  c  d  e  f  g  h \n"
 
@@ -1203,13 +1203,21 @@ let test_view () =
    per square, the rank number top-left in the left-hand column, the file
    letter bottom-right in the bottom row. *)
 let test_render_square_board () =
-  (* A line as a list of characters, counting a multi-byte one as one. *)
+  (* A line as a list of screen columns, counting a multi-byte character
+     as one, and keeping the text presentation selector U+FE0E, which takes
+     no room, with the character before it. *)
   let chars line =
     let rec go i acc =
       if i >= String.length line then List.rev acc
       else
-        let n = Uchar.utf_decode_length (String.get_utf_8_uchar line i) in
-        go (i + n) (String.sub line i n :: acc)
+        let d = String.get_utf_8_uchar line i in
+        let n = Uchar.utf_decode_length d in
+        let c = String.sub line i n in
+        match acc with
+        | prev :: rest when Uchar.to_int (Uchar.utf_decode_uchar d) = 0xFE0E
+          ->
+            go (i + n) ((prev ^ c) :: rest)
+        | _ -> go (i + n) (c :: acc)
     in
     go 0 []
   in
