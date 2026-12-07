@@ -227,7 +227,8 @@ covered.
 ## License
 
 The code is under the MIT license. The pictures of the pieces that the
-terminal draws (`images/piece_art.ml`) are not ours: they are Colin M.L.
+terminal draws (`images/piece_art.ml`, and `images/square_art.ml` made
+from them) are not ours: they are Colin M.L.
 Burnett's "cburnett" set, under the GNU GPL version 2 or later (see
 [AUTHORS.md](AUTHORS.md)). They live in their own library,
 `chessOCaml_images`, which only the terminal program uses; the `chessOCaml`

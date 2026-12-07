@@ -280,6 +280,15 @@ let square_layout ?(size = min_square_size) ?(perspective = Color.White) () =
     (fun (row, col, sq) -> (sq, row * size, col * width))
     (squares_in_view perspective)
 
+let square_background ?(highlights = []) sq =
+  match strongest (highlights_on highlights sq) with
+  | Some h -> highlight_color h
+  | None -> square_color sq
+
+let square_colors =
+  [ light_square; dark_square ]
+  @ List.map highlight_color [ Last_move; Selected; Target; Check ]
+
 (* ------------------------------------------------------------------ *)
 (* SVG                                                                  *)
 (* ------------------------------------------------------------------ *)

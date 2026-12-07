@@ -1,4 +1,5 @@
-(** Pictures of the board's coordinates, for {!Piece_images}.
+(** Pictures of the board's coordinates, with a transparent background:
+    the source [images/tools/make_square_art.py] draws {!Square_art} from.
 
     A label drawn as text can only sit on the terminal's grid of character
     cells, and no cell is the same distance from a square's side and its

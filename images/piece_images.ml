@@ -15,12 +15,8 @@ let inline_image ~width ~height b64 =
     "\027]1337;File=inline=1;size=%d;width=%d;height=%d;preserveAspectRatio=0:%s\007"
     (decoded_length b64) width height b64
 
-(* A 1 by 1 pixel PNG, fully transparent. *)
-let blank_png =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII="
-
-let draw ?(size = Render.min_square_size) ?perspective ?(top = 1) ?(left = 1)
-    b =
+let draw ?(size = Render.min_square_size) ?perspective ?(highlights = [])
+    ?(top = 1) ?(left = 1) b =
   let height, width = Render.square_dimensions size in
   let bottom_row = 7 * height in
   Render.square_layout ~size ?perspective ()
@@ -28,21 +24,32 @@ let draw ?(size = Render.min_square_size) ?perspective ?(top = 1) ?(left = 1)
          let at line column =
            Printf.sprintf "\027[%d;%dH" (top + line) (left + column)
          in
-         let picture =
+         (* Every picture is opaque, on the square's own color: terminals
+            such as iTerm2 show their own background through a transparent
+            picture, not the color of the cells under it. *)
+         let background = Render.square_background ~highlights sq in
+         (* First the whole square in its color. This also replaces
+            whatever picture was there before, such as a piece that has
+            moved away: a terminal keeps showing a picture until another
+            covers it. *)
+         let square =
+           at line column
+           ^ inline_image ~width ~height (Square_art.solid background)
+         in
+         let piece =
            match Board.get b sq with
            | Some p ->
                (* One column in from each side, as tall as the square: the
                   outer columns are left for the coordinates. *)
                at line (column + 1)
                ^ inline_image ~width:(width - 2) ~height
-                   (Piece_art.png_base64 p)
-           | None -> at line column ^ inline_image ~width ~height blank_png
+                   (Square_art.piece ~background p)
+           | None -> ""
          in
-         (* The coordinates go on after the square's picture, so they
-            replace the blank one in their cells. *)
          let label line column c =
            at line column
-           ^ inline_image ~width:1 ~height:1 (Coordinate_art.png_base64 c)
+           ^ inline_image ~width:1 ~height:1
+               (Square_art.coordinate ~background c)
          in
          let rank_label =
            if column = 0 then
@@ -54,5 +61,5 @@ let draw ?(size = Render.min_square_size) ?perspective ?(top = 1) ?(left = 1)
                (Char.chr (Char.code 'a' + Square.file sq))
            else ""
          in
-         picture ^ rank_label ^ file_label)
+         square ^ piece ^ rank_label ^ file_label)
   |> String.concat ""

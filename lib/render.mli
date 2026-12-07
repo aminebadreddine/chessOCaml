@@ -101,6 +101,16 @@ val square_layout :
     of the same [size] and [perspective]. It is for drawing over the board,
     as the terminal does with pictures of the pieces. *)
 
+val square_background : ?highlights:(Square.t * highlight) list -> Square.t -> int
+(** [square_background ?highlights sq] is the color {!square_board} paints
+    [sq] with, as a number in the terminal's 256-color palette: its
+    strongest highlight's color, or else the light or dark square color.
+    Pictures drawn over the board use it so that they match their square. *)
+
+val square_colors : int list
+(** Every color {!square_background} can be: the light and dark squares,
+    then the colors of [Last_move], [Selected], [Target] and [Check]. *)
+
 val svg :
   ?perspective:Color.t ->
   ?highlights:(Square.t * highlight) list ->
