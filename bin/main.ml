@@ -45,7 +45,10 @@ type options = {
 
 (* Whether the VS Code user settings file turns on terminal images. It is
    read as text: finding the setting set to true is enough, and a settings
-   file that cannot be read counts as off. *)
+   file that cannot be read counts as off. A project's .vscode/settings.json
+   is not read: VS Code only applies it when that folder is the one open,
+   which a program cannot tell, and believing it wrongly would draw a board
+   with no pieces. *)
 let vscode_images_enabled () =
   let home = Option.value (Sys.getenv_opt "HOME") ~default:"" in
   let settings =
@@ -315,11 +318,16 @@ let min_move_rows = 0
 (* The large board for [s], sized so that [reserve] lines are left free
    below it, with its pictures; or [None] when it is not wanted (--plain,
    or output that is not a terminal) or does not fit. Also returns the
-   lines left after the board and the reserve. *)
+   lines left after the board and the reserve.
+
+   A title line goes above the board. Besides naming the program, it keeps
+   the board off the terminal's first line, which VS Code covers with the
+   command that started the program ("sticky scroll"). *)
 let big_board ~reserve (options : options) s =
   let dims = if on_terminal then terminal_size () else None in
   match dims with
   | Some (rows, cols) when Session.style s <> Render.Plain -> (
+      let reserve = reserve + 1 (* the title *) in
       let fits size =
         (8 * size) + reserve <= rows && 8 * ((2 * size) + 1) <= cols
       in
@@ -334,12 +342,14 @@ let big_board ~reserve (options : options) s =
           let perspective = Session.perspective s
           and pieces = Game.board (Session.game s) in
           let board =
-            Render.square_board ~size ~perspective
-              ~highlights:(View.highlights s) ~glyphs:(not options.images)
-              pieces
+            "chessOCaml\n"
+            ^ Render.square_board ~size ~perspective
+                ~highlights:(View.highlights s) ~glyphs:(not options.images)
+                pieces
           and images =
             if options.images then
-              ChessOCaml_images.Piece_images.draw ~size ~perspective pieces
+              ChessOCaml_images.Piece_images.draw ~size ~perspective ~top:2
+                pieces
             else ""
           in
           Some (board, images, rows - (8 * size) - reserve))
@@ -470,8 +480,8 @@ let player_choices =
   [
     ("You", Human);
     ("Computer, easy: random moves", Computer Command.Easy);
-    ("Computer, medium: greedy capture (aggressive)", Computer Command.Medium);
-    ("Computer, hard: avoid threats (defensive)", Computer Command.Hard);
+    ("Computer, medium: grabs material", Computer Command.Medium);
+    ("Computer, hard: careful, safe captures", Computer Command.Hard);
   ]
 
 (* How the computer plays at each level, matching [Session]'s levels, for

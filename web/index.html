@@ -32,22 +32,26 @@
         <button data-command="flip">Flip board</button>
       </div>
 
+      <!-- Who plays each side: you, clicking, or the computer at one of
+           Session's levels. With the computer on both sides, the page
+           plays it against itself. -->
       <label class="computer">
-        Computer plays
-        <select id="computer">
-          <option value="off">nobody</option>
-          <option value="white">White</option>
-          <option value="black">Black</option>
-          <option value="both">both sides</option>
+        White
+        <select id="white-player">
+          <option value="manual" title="You click White's moves">Manual (you play)</option>
+          <option value="easy" title="Picks any legal move at random.">Easy: random moves</option>
+          <option value="medium" title="Makes the capture that wins the most material, even if the capturing piece is then lost. Otherwise moves at random.">Medium: grabs material</option>
+          <option value="hard" title="Captures when it is safe and moves its attacked pieces away. Treats any piece the opponent can capture as lost, even a defended one, and does not plan ahead.">Hard: careful, safe captures</option>
         </select>
       </label>
 
       <label class="computer">
-        Level
-        <select id="level">
-          <option value="easy" title="Plays any legal move">Easy</option>
-          <option value="medium" title="Takes the most material it can">Medium</option>
-          <option value="hard" title="Takes material and keeps its pieces safe">Hard</option>
+        Black
+        <select id="black-player">
+          <option value="manual" title="You click Black's moves">Manual (you play)</option>
+          <option value="easy" title="Picks any legal move at random.">Easy: random moves</option>
+          <option value="medium" title="Makes the capture that wins the most material, even if the capturing piece is then lost. Otherwise moves at random.">Medium: grabs material</option>
+          <option value="hard" title="Captures when it is safe and moves its attacked pieces away. Treats any piece the opponent can capture as lost, even a defended one, and does not plan ahead.">Hard: careful, safe captures</option>
         </select>
       </label>
 

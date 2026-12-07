@@ -33,11 +33,4 @@ let undo g =
   | [] -> None
   | (previous, _) :: rest -> Some { g with current = previous; past = rest }
 
-let repetition_count g =
-  let same pos = Position.same_position pos g.current in
-  (* The current position counts once, plus every earlier occurrence. The
-     stored positions are the ones before each move, so the whole list is
-     exactly the set of earlier positions. *)
-  1 + List.length (List.filter (fun (pos, _) -> same pos) g.past)
-
 let is_fifty_move_draw g = Position.halfmove_clock g.current >= 100

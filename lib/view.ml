@@ -123,6 +123,56 @@ let move_list ?max_rows s =
   | _ -> all
 
 (* ------------------------------------------------------------------ *)
+(* Describing a move                                                   *)
+(* ------------------------------------------------------------------ *)
+
+let kind_name : Piece.kind -> string = function
+  | Pawn -> "pawn"
+  | Knight -> "knight"
+  | Bishop -> "bishop"
+  | Rook -> "rook"
+  | Queen -> "queen"
+  | King -> "king"
+
+let describe_move pos (move : Move.t) =
+  let san = Notation.to_san pos move in
+  let from = Square.to_string move.from and to_ = Square.to_string move.to_ in
+  let body =
+    match Position.piece_at pos move.from with
+    | None -> "not a move in this position"
+    | Some piece -> (
+        let mover = kind_name piece.kind in
+        let files = Square.file move.to_ - Square.file move.from in
+        let target = Position.piece_at pos move.to_ in
+        let promotion =
+          match move.promotion with
+          | Some kind -> " and becomes a " ^ kind_name kind
+          | None -> ""
+        in
+        match (piece.kind, target) with
+        | King, _ when abs files = 2 ->
+            if files > 0 then "castles kingside" else "castles queenside"
+        | Pawn, None when files <> 0 ->
+            (* A pawn moving diagonally to an empty square takes en passant:
+               the pawn it takes stands beside it, not on [to_]. *)
+            Printf.sprintf "the pawn on %s takes the pawn on %c%c en passant"
+              from to_.[0] from.[1]
+        | _, Some victim ->
+            Printf.sprintf "the %s on %s takes the %s on %s%s" mover from
+              (kind_name victim.kind) to_ promotion
+        | _, None ->
+            Printf.sprintf "the %s moves from %s to %s%s" mover from to_
+              promotion)
+  in
+  let after = Position.apply_unchecked pos move in
+  let ending =
+    if not (Rules.is_in_check after (Position.turn after)) then ""
+    else if Rules.legal_moves after = [] then ", checkmate"
+    else ", check"
+  in
+  san ^ ": " ^ body ^ ending ^ "."
+
+(* ------------------------------------------------------------------ *)
 (* The screen                                                          *)
 (* ------------------------------------------------------------------ *)
 

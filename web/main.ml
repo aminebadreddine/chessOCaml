@@ -43,19 +43,19 @@ let select id =
     (Dom_html.CoerceTo.select (element id))
     (fun () -> failwith ("#" ^ id ^ " is not a select"))
 
-let computer = select "computer"
-let level = select "level"
+let white_select = select "white-player"
+let black_select = select "black-player"
 
 let set_text el text = el##.textContent := Js.some (Js.string text)
 
 let show el visible =
   el##.style##.display := Js.string (if visible then "" else "none")
 
-(* Newest messages first, so the latest reply is at the top. *)
-let add_to_log messages =
-  if messages <> [] then
-    let old = Js.Opt.case log##.textContent (fun () -> "") Js.to_string in
-    set_text log (String.concat "\n" messages ^ "\n" ^ old)
+(* The messages box shows what the latest action did, replacing what was
+   there: the move list already keeps the game's history. An action with
+   nothing to say, such as selecting a piece, leaves the last message. *)
+let show_messages messages =
+  if messages <> [] then set_text log (String.concat "\n" messages)
 
 (* [attribute name node] is the value of attribute [name] on [node] or its
    nearest ancestor that has it. A click on the board lands on a square's
@@ -101,9 +101,15 @@ let fetch key =
 
 let saved_game_key name = "chessOCaml.save." ^ name
 let current_game_key = "chessOCaml.current"
-let computer_key = "chessOCaml.computer"
-let level_key = "chessOCaml.level"
+let white_key = "chessOCaml.white"
+let black_key = "chessOCaml.black"
 let perspective_key = "chessOCaml.perspective"
+
+(* Before each side had its own dropdown, storage kept which side the
+   computer played and one level. They are still read, so a page saved then
+   opens with the same players. *)
+let old_computer_key = "chessOCaml.computer"
+let old_level_key = "chessOCaml.level"
 
 let color_to_string = Color.to_string
 
@@ -113,14 +119,56 @@ let color_of_string = function
   | _ -> None
 
 (* ------------------------------------------------------------------ *)
+(* Players                                                             *)
+(* ------------------------------------------------------------------ *)
+
+(* Who plays a side: you, clicking, or the computer at a level. The
+   dropdowns' values are "manual" and the words "level" takes. *)
+type player = Manual | Computer of Command.level
+
+let player_to_string = function
+  | Manual -> "manual"
+  | Computer level -> Command.level_to_string level
+
+let player_of_string = function
+  | "manual" -> Some Manual
+  | word -> Option.map (fun l -> Computer l) (Command.level_of_string word)
+
+(* The players the last visit left, or a person on each side. *)
+let stored_players () =
+  match
+    ( Option.bind (fetch white_key) player_of_string,
+      Option.bind (fetch black_key) player_of_string )
+  with
+  | Some white, Some black -> (white, black)
+  | _ -> (
+      let level =
+        Option.value ~default:Command.Hard
+          (Option.bind (fetch old_level_key) Command.level_of_string)
+      in
+      match fetch old_computer_key with
+      | Some "white" -> (Computer level, Manual)
+      | Some "black" -> (Manual, Computer level)
+      | Some "both" -> (Computer level, Computer level)
+      | _ -> (Manual, Manual))
+
+(* ------------------------------------------------------------------ *)
 (* The game                                                            *)
 (* ------------------------------------------------------------------ *)
 
+(* What Session is told about the players: the side it plays and its level.
+   With the computer on both sides Session plays neither, and this file
+   asks it for each move. *)
+let session_settings = function
+  | Manual, Manual -> (None, None)
+  | Computer level, Manual -> (Some Color.White, Some level)
+  | Manual, Computer level -> (Some Color.Black, Some level)
+  | Computer _, Computer _ -> (None, None)
+
 (* The game in progress, as the last visit left it, or a new one. *)
 let starting_session () =
-  let bot = Option.bind (fetch computer_key) color_of_string in
+  let bot, level = session_settings (stored_players ()) in
   let perspective = Option.bind (fetch perspective_key) color_of_string in
-  let level = Option.bind (fetch level_key) Command.level_of_string in
   let game, note =
     match fetch current_game_key with
     | None -> (Engine.new_game (), [])
@@ -148,28 +196,36 @@ let pending_promotion : (Square.t * Square.t) option ref = ref None
 
 (* While watching, the session's own computer is off ([Session.bot] is
    [None]) and this file asks for each move with [Session.computer_move],
-   so there is time to see it. Storage keeps "both" under the computer's
-   key, which [color_of_string] reads as no side. *)
-let watching = ref (fetch computer_key = Some "both")
+   so there is time to see it. This holds the level each side plays at. *)
+let watching : (Command.level * Command.level) option ref =
+  ref
+    (match stored_players () with
+    | Computer white, Computer black -> Some (white, black)
+    | _ -> None)
+
 let next_move : Dom_html.timeout_id_safe option ref = ref None
 
 (* The pause before each move while watching, the terminal's default. *)
 let watch_delay_ms = 800.
 
-(* What the "Computer plays" dropdown shows, and what storage keeps. *)
-let computer_choice s =
-  if !watching then "both"
-  else
-    match Session.bot s with
-    | Some c -> color_to_string c
-    | None -> "off"
+(* Who plays each side now. Unless watching, Session knows: a typed "bot"
+   or "level" command changes the dropdowns too. *)
+let players s =
+  match !watching with
+  | Some (white, black) -> (Computer white, Computer black)
+  | None -> (
+      match Session.bot s with
+      | Some Color.White -> (Computer (Session.level s), Manual)
+      | Some Color.Black -> (Manual, Computer (Session.level s))
+      | None -> (Manual, Manual))
 
 (* Keep the game in progress and its settings, for the next visit. *)
 let remember s =
+  let white, black = players s in
   ignore (store current_game_key (Persist.to_string (Session.game s)));
-  ignore (store computer_key (computer_choice s));
-  ignore (store perspective_key (color_to_string (Session.perspective s)));
-  ignore (store level_key (Command.level_to_string (Session.level s)))
+  ignore (store white_key (player_to_string white));
+  ignore (store black_key (player_to_string black));
+  ignore (store perspective_key (color_to_string (Session.perspective s)))
 
 (* The SVG comes from Render, which generates every name and number in it,
    so setting it as HTML cannot inject anything typed by the player. *)
@@ -184,8 +240,9 @@ let redraw () =
   set_text moves (String.concat "\n" (View.move_list s));
   (* Keep the latest move in view. *)
   moves##.scrollTop := Js.number_of_float (float_of_int moves##.scrollHeight);
-  computer##.value := Js.string (computer_choice s);
-  level##.value := Js.string (Command.level_to_string (Session.level s));
+  let white, black = players s in
+  white_select##.value := Js.string (player_to_string white);
+  black_select##.value := Js.string (player_to_string black);
   show promotion (!pending_promotion <> None)
 
 (* [perform s action] carries out what Session cannot, as bin/main.ml does,
@@ -194,35 +251,112 @@ let perform s (action : Session.action) =
   match action with
   | Save (name, game) ->
       if store (saved_game_key name) (Persist.to_string game) then
-        add_to_log [ "Saved in this browser as " ^ name ^ "." ]
-      else add_to_log [ "This browser would not save the game." ];
-      s
+        (s, [ "Saved in this browser as " ^ name ^ "." ])
+      else (s, [ "This browser would not save the game." ])
   | Load name -> (
       match fetch (saved_game_key name) with
-      | None ->
-          add_to_log [ "No game is saved in this browser as " ^ name ^ "." ];
-          s
+      | None -> (s, [ "No game is saved in this browser as " ^ name ^ "." ])
       | Some text -> (
           match Persist.of_string text with
-          | Error reason ->
-              add_to_log [ "Could not load " ^ name ^ ": " ^ reason ];
-              s
+          | Error reason -> (s, [ "Could not load " ^ name ^ ": " ^ reason ])
           | Ok game ->
               let s, reply = Session.load s game in
-              add_to_log (("Loaded " ^ name ^ ".") :: reply.messages);
-              s))
-  | Quit ->
-      add_to_log [ "Close the tab to quit." ];
-      s
+              (s, ("Loaded " ^ name ^ ".") :: reply.messages)))
+  | Quit -> (s, [ "Close the tab to quit." ])
 
 let game_over s = Status.is_over (Engine.status (Session.game s))
 
+(* Who made a move by [color], for a message: "You" against the computer,
+   the side's name between two people, and the side with its level for the
+   computer. *)
+let mover s color =
+  let side = String.capitalize_ascii (Color.to_string color) in
+  let white, black = players s in
+  let player, other =
+    match color with
+    | Color.White -> (white, black)
+    | Color.Black -> (black, white)
+  in
+  match (player, other) with
+  | Computer level, _ ->
+      Printf.sprintf "%s (%s)" side
+        (String.capitalize_ascii (Command.level_to_string level))
+  | Manual, Computer _ -> "You"
+  | Manual, Manual -> side
+
+let rec take n = function
+  | x :: rest when n > 0 -> x :: take (n - 1) rest
+  | _ -> []
+
+let is_prefix shorter longer =
+  List.length shorter <= List.length longer
+  && List.for_all2 Move.equal shorter (take (List.length shorter) longer)
+
+(* What changed between two sessions, as sentences: each move played, in
+   order, or the moves taken back by an undo. A new or loaded game is
+   neither, and Session's own message says what happened. *)
+let move_messages before after =
+  let old_moves = Game.moves (Session.game before)
+  and new_moves = Game.moves (Session.game after) in
+  let added = List.length new_moves - List.length old_moves in
+  if added > 0 && is_prefix old_moves new_moves then
+    List.rev_map
+      (fun (pos, move) ->
+        mover after (Position.turn pos) ^ " played "
+        ^ View.describe_move pos move)
+      (take added (Game.history (Session.game after)))
+  else if added < 0 && is_prefix new_moves old_moves then
+    let undone =
+      List.rev_map
+        (fun (pos, move) -> Notation.to_san pos move)
+        (take (-added) (Game.history (Session.game before)))
+    in
+    [ "Took back " ^ String.concat ", " undone ^ "." ]
+  else []
+
+(* Session reports the computer's moves as "Black plays g8f6." (see
+   [computer_plays] in session.ml, which points back here); the move
+   descriptions say the same, better, so those lines are left out. *)
+let is_move_report line =
+  let ends_with_dot =
+    String.length line > 0 && line.[String.length line - 1] = '.'
+  in
+  match String.split_on_char ' ' line with
+  | [ ("White" | "Black"); "plays"; move ] when ends_with_dot ->
+      Move.of_string (String.sub move 0 (String.length move - 1)) <> None
+  | _ -> false
+
+(* How the game ended, the moment it ends. *)
+let ending_messages before after =
+  if game_over after && not (game_over before) then
+    [ View.status_line after ^ " Press New game to play again." ]
+  else []
+
 (* Every change to the game goes through here, the computer's moves while
-   watching included. *)
-let rec carry_out (s, (reply : Session.reply)) =
+   watching included. [~new_game] marks a new game: like a loaded one, it
+   replaces the game rather than adding or taking back moves, even when the
+   move lists happen to line up, and Session's own message says what
+   happened, so the moves are not described. *)
+let rec carry_out ?(new_game = false) (s, (reply : Session.reply)) =
   pending_promotion := None;
-  add_to_log reply.messages;
-  let s = List.fold_left perform s reply.actions in
+  let before = !session in
+  let loaded =
+    List.exists
+      (function Session.Load _ -> true | _ -> false)
+      reply.actions
+  in
+  let s, results =
+    List.fold_left
+      (fun (s, acc) action ->
+        let s, more = perform s action in
+        (s, acc @ more))
+      (s, []) reply.actions
+  in
+  show_messages
+    (List.filter (fun m -> not (is_move_report m)) reply.messages
+    @ results
+    @ (if new_game || loaded then [] else move_messages before s)
+    @ ending_messages before s);
   session := s;
   remember s;
   redraw ();
@@ -235,22 +369,36 @@ let rec carry_out (s, (reply : Session.reply)) =
 and keep_watching () =
   Option.iter Dom_html.clearTimeout !next_move;
   next_move := None;
-  if !watching && not (game_over !session) then
-    next_move :=
-      Some
-        (Dom_html.setTimeout
-           (fun () ->
-             next_move := None;
-             carry_out (Session.computer_move !session))
-           watch_delay_ms)
+  match !watching with
+  | Some (white, black) when not (game_over !session) ->
+      next_move :=
+        Some
+          (Dom_html.setTimeout
+             (fun () ->
+               next_move := None;
+               (* Each side plays at its own level: Session has one, so it
+                  is set for the side to move, quietly, before each move. *)
+               let level =
+                 match Game.turn (Session.game !session) with
+                 | Color.White -> white
+                 | Color.Black -> black
+               in
+               let s, _ = Session.step !session (Command.Level level) in
+               carry_out (Session.computer_move s))
+             watch_delay_ms)
+  | _ -> ()
 
-(* Any "bot" command, typed or chosen in the dropdown, says who the
-   computer plays now, so it ends watching. *)
+(* A typed "bot" command says who the computer plays now, so it ends
+   watching. Flipping says nothing: the board turning is message enough. *)
 let step command =
   (match (command : Command.t) with
-  | Bot _ -> watching := false
+  | Bot _ -> watching := None
   | _ -> ());
-  carry_out (Session.step !session command)
+  let s, reply = Session.step !session command in
+  match command with
+  | Flip -> carry_out (s, { reply with messages = [] })
+  | New -> carry_out ~new_game:true (s, reply)
+  | _ -> carry_out (s, reply)
 
 (* A line that is not a command is left to Session, so its explanation of
    what is wrong is the same as in the terminal. *)
@@ -260,16 +408,31 @@ let run line =
   | Error _ -> carry_out (Session.handle !session line)
 
 let watching_message s =
-  "The computer plays both sides. Choose nobody, White or Black under \
-   Computer plays to take over."
+  "The computer plays both sides. Set White or Black to Manual to take \
+   over."
   ^ if game_over s then " This game is over: press New game to watch one."
     else ""
 
-(* The computer's own side is turned off, so that only the timer moves. *)
-let watch () =
-  let s, _ = Session.step !session (Command.Bot None) in
-  watching := true;
-  carry_out (s, { messages = [ watching_message s ]; actions = [] })
+(* Set the players from the two dropdowns. With one computer side, Session
+   plays it at its level and says so; with two, Session's own computer is
+   turned off, so that only the timer moves. *)
+let set_players white black =
+  let quietly s command = fst (Session.step s command) in
+  match (white, black) with
+  | Computer w, Computer b ->
+      let s = quietly !session (Command.Bot None) in
+      watching := Some (w, b);
+      carry_out (s, { messages = [ watching_message s ]; actions = [] })
+  | players ->
+      watching := None;
+      let bot, level = session_settings players in
+      let s =
+        Option.fold ~none:!session
+          ~some:(fun l -> quietly !session (Command.Level l))
+          level
+      in
+      session := s;
+      carry_out (Session.step s (Command.Bot bot))
 
 (* When a click selects a piece that can move, the highlighted squares
    already show where, so Session's "can move to" message is left out of
@@ -306,7 +469,7 @@ let draw_promotion_buttons color =
 (* While watching, a click would at most select a piece, and the next
    computer move would clear it, so it only explains. *)
 let on_square square =
-  if !watching then add_to_log [ watching_message !session ]
+  if !watching <> None then show_messages [ watching_message !session ]
   else
     match Click.on_square !session square with
     | Click.Do (Command.Moves (Some square)) -> select square
@@ -327,15 +490,12 @@ let on_promotion piece =
       let move = Square.to_string from ^ Square.to_string to_ ^ piece in
       step (Command.Move move)
 
-(* The dropdown's values are the words "bot" takes, white, black and off,
-   and "both", which only this page offers. *)
-let on_computer_change () =
-  match Js.to_string computer##.value with
-  | "both" -> watch ()
-  | side -> run ("bot " ^ side)
-
-(* Likewise, the level dropdown's values are the words "level" takes. *)
-let on_level_change () = run ("level " ^ Js.to_string level##.value)
+let on_players_change () =
+  let chosen select =
+    Option.value ~default:Manual
+      (player_of_string (Js.to_string select##.value))
+  in
+  set_players (chosen white_select) (chosen black_select)
 
 (* ------------------------------------------------------------------ *)
 (* Start                                                               *)
@@ -360,14 +520,13 @@ let () =
     Dom_html.handler (fun event ->
         Option.iter run (clicked_attribute "data-command" event);
         Js._true);
-  computer##.onchange :=
-    Dom_html.handler (fun _ ->
-        on_computer_change ();
-        Js._true);
-  level##.onchange :=
-    Dom_html.handler (fun _ ->
-        on_level_change ();
-        Js._true);
+  List.iter
+    (fun select ->
+      select##.onchange :=
+        Dom_html.handler (fun _ ->
+            on_players_change ();
+            Js._true))
+    [ white_select; black_select ];
   command##.onkeydown :=
     Dom_html.handler (fun event ->
         if event##.keyCode = 13 then (
@@ -375,11 +534,11 @@ let () =
           command##.value := Js.string "";
           run line);
         Js._true);
-  add_to_log
+  show_messages
     ("Click a piece to see its moves, then a highlighted square to move \
       there."
     :: opening_messages
-    @ if !watching then [ watching_message !session ] else []);
+    @ if !watching <> None then [ watching_message !session ] else []);
   remember !session;
   redraw ();
   keep_watching ()

@@ -1224,27 +1224,33 @@ let test_render_square_board () =
   check_int "size 3 is 24 lines" ~expected:24 ~actual:(List.length w3);
   check "every line of size 3 is 56 columns"
     (List.for_all (fun l -> List.length l = 56) w3);
-  check_string "rank 8 is on the top-left of a8" ~expected:"8"
-    ~actual:(at w3 0 0);
+  check_string "rank 8 is in a8's top line, one column in" ~expected:"8"
+    ~actual:(at w3 0 1);
+  check_string "not in the very corner" ~expected:" " ~actual:(at w3 0 0);
   check_string "only the top line of a square has the rank" ~expected:" "
-    ~actual:(at w3 1 0);
+    ~actual:(at w3 1 1);
   check_string "at size 3 the a8 rook is a glyph in the middle"
     ~expected:"\u{265C}" ~actual:(at w3 1 3);
-  check_string "file a is on the bottom-right of a1" ~expected:"a"
-    ~actual:(at w3 23 6);
-  check_string "file h is in the last column" ~expected:"h"
-    ~actual:(at w3 23 55);
+  check_string "file a is in a1's bottom line, one column from the right"
+    ~expected:"a" ~actual:(at w3 23 5);
+  check_string "not in the very corner" ~expected:" " ~actual:(at w3 23 6);
+  check_string "file h is one column from the board's edge" ~expected:"h"
+    ~actual:(at w3 23 54);
   check_string "no file letter above the bottom row" ~expected:" "
-    ~actual:(at w3 20 6);
+    ~actual:(at w3 20 5);
 
   (* size 5, from Black's side *)
   let b5 = board ~perspective:Color.Black 5 in
   check_int "size 5 is 40 lines" ~expected:40 ~actual:(List.length b5);
   check "every line of size 5 is 88 columns"
     (List.for_all (fun l -> List.length l = 88) b5);
-  check_string "from Black's side rank 1 is at the top" ~expected:"1"
-    ~actual:(at b5 0 0);
-  check_string "and file a is bottom-right" ~expected:"a" ~actual:(at b5 39 87);
+  check_string "from Black's side rank 1 is at the top, one column in"
+    ~expected:"1" ~actual:(at b5 0 1);
+  check_string "and file a is bottom-right, one column in" ~expected:"a"
+    ~actual:(at b5 39 86);
+  check "the coordinates are bold"
+    (contains ~sub:"\027[1m1\027[22m"
+       (Render.square_board ~size:5 ~perspective:Color.Black Board.initial));
   check_string "the h1 rook is a glyph in the middle of its square"
     ~expected:"\u{265C}" ~actual:(at b5 2 5);
   let bare =
@@ -1253,14 +1259,49 @@ let test_render_square_board () =
          (Render.square_board ~size:5 ~glyphs:false Board.initial))
     |> List.map chars
   in
-  check "without glyphs the squares are empty but keep their coordinates"
-    (at bare 2 5 = " " && at bare 0 0 = "8");
+  check "without glyphs the squares are empty, coordinates too, for \
+         pictures to be drawn over them"
+    (at bare 2 5 = " " && at bare 0 1 = " " && at bare 0 0 = " ");
 
   (* sizes are clamped *)
   check_int "a size below the minimum is drawn at the minimum" ~expected:24
     ~actual:(List.length (board 1));
   check_int "a size above the maximum is drawn at the maximum" ~expected:96
     ~actual:(List.length (board 20))
+
+(* Expected sentences are worked out by hand from each position. *)
+let test_view_describe_move () =
+  let says name fen text ~expected =
+    check_string ("describe: " ^ name) ~expected
+      ~actual:
+        (View.describe_move (position_of_fen fen)
+           (Option.get (Move.of_string text)))
+  in
+  let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" in
+  says "a quiet move" start "g1f3"
+    ~expected:"Nf3: the knight moves from g1 to f3.";
+  says "a capture"
+    "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2" "e4d5"
+    ~expected:"exd5: the pawn on e4 takes the pawn on d5.";
+  says "a capture with check"
+    "rnbqkbnr/pppp1ppp/8/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 0 3" "c4f7"
+    ~expected:"Bxf7+: the bishop on c4 takes the pawn on f7, check.";
+  says "en passant names the pawn beside it, not the empty square"
+    "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1" "e5d6"
+    ~expected:"exd6: the pawn on e5 takes the pawn on d5 en passant.";
+  let castles = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1" in
+  says "castling short" castles "e1g1" ~expected:"O-O: castles kingside.";
+  says "castling long" castles "e1c1" ~expected:"O-O-O: castles queenside.";
+  says "a promotion" "4k3/P7/8/8/8/8/8/4K3 w - - 0 1" "a7a8q"
+    ~expected:
+      "a8=Q+: the pawn moves from a7 to a8 and becomes a queen, check.";
+  says "a promotion that captures" "1r2k3/P7/8/8/8/8/8/4K3 w - - 0 1" "a7b8q"
+    ~expected:
+      "axb8=Q+: the pawn on a7 takes the rook on b8 and becomes a queen, \
+       check.";
+  says "checkmate"
+    "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3 0 2" "d8h4"
+    ~expected:"Qh4#: the queen moves from d8 to h4, checkmate."
 
 let test_view_move_list () =
   let played lines =
@@ -1317,17 +1358,27 @@ let test_piece_images () =
     in
     go 0 0
   in
-  check_int "one picture per square" ~expected:64
+  check_int "a picture per square, and one per coordinate" ~expected:(64 + 16)
     ~actual:(count "\027]1337;File=" images);
   let blank = "QVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=" in
   check_int "of which 32 are blank, for the empty squares" ~expected:32
     ~actual:(count blank images);
-  check "the a8 rook's picture starts at the top-left square"
-    (contains ~sub:"\027[1;1H\027]1337;File=" images);
-  check "a picture fills its square"
-    (contains ~sub:"width=11;height=5" images);
+  check "the a8 rook's picture starts one column into its square"
+    (contains ~sub:"\027[1;2H\027]1337;File=" images);
+  check "a piece is as tall as its square, leaving its outer columns free"
+    (contains ~sub:"width=9;height=5" images);
+  let coordinate c =
+    "width=1;height=1;preserveAspectRatio=0:"
+    ^ ChessOCaml_images.Coordinate_art.png_base64 c
+  in
+  check "rank 8 is a one-cell picture in a8's top-left cell"
+    (contains ~sub:"\027[1;1H\027]1337;File=inline=1;size=" images
+    && contains ~sub:(coordinate '8') images);
+  check "file h is in h1's bottom-right cell"
+    (contains ~sub:"\027[40;88H\027]1337;File=" images
+    && contains ~sub:(coordinate 'h') images);
   check "the a1 rook from Black's side is at the top-right"
-    (contains ~sub:"\027[1;78H"
+    (contains ~sub:"\027[1;79H"
        (Piece_images.draw ~size:5 ~perspective:Color.Black Board.initial));
   check_int "an empty board gets only blank pictures, which clear old ones"
     ~expected:64
@@ -1360,6 +1411,7 @@ let suite =
          "session: actions" >:: (fun _ -> test_session_actions ());
          "view" >:: (fun _ -> test_view ());
          "view: move list" >:: (fun _ -> test_view_move_list ());
+         "view: describing a move" >:: (fun _ -> test_view_describe_move ());
          "render: square board" >:: (fun _ -> test_render_square_board ());
          "images: pieces" >:: (fun _ -> test_piece_images ());
          "click" >:: (fun _ -> test_click ());

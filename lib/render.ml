@@ -172,8 +172,10 @@ let fancy =
    that a glyph can sit exactly in the middle. The coordinates sit on the
    squares, as on chess sites: the rank number in the top-left corner of
    each square in the left-hand column, the file letter in the bottom-right
-   corner of each square in the bottom row, drawn in the other square color
-   so they read on either.
+   corner of each square in the bottom row, in bold. Each is one column in
+   from the side: half a line from the top or bottom edge and about as far
+   from the side, so they sit in from the corner by the same amount both
+   ways. Pictures of the pieces leave those cells free.
 
    Terminals that can show images draw the pieces as pictures instead of
    glyphs, over a board drawn without them: [square_layout] says where
@@ -189,6 +191,12 @@ let square_color sq =
   if (Square.file sq + Square.rank sq) mod 2 = 0 then dark_square
   else light_square
 
+(* Nearly black, which contrasts enough with both square colors that
+   terminals enforcing a minimum contrast (VS Code does) show it as is. *)
+let label_color = 234
+let bold = "\027[1m"
+let not_bold = "\027[22m"
+
 let piece_color (p : Piece.t) =
   match p.color with Color.White -> white_piece | Color.Black -> black_piece
 
@@ -200,14 +208,15 @@ let square_lines ~size ~glyphs sq piece hs ~rank_label ~file_label =
   let bg =
     match strongest hs with Some h -> highlight_color h | None -> base
   in
-  let label_fg =
-    foreground (if base = dark_square then light_square else dark_square)
+  let label text =
+    background bg ^ foreground label_color ^ bold ^ text ^ not_bold
   in
+  (* Without glyphs, pictures are drawn over the board, coordinates
+     included, so the text ones are left out. *)
   let char_at line col =
     match (rank_label, file_label, piece) with
-    | Some r, _, _ when line = 0 && col = 0 -> background bg ^ label_fg ^ r
-    | _, Some f, _ when line = size - 1 && col = width - 1 ->
-        background bg ^ label_fg ^ f
+    | Some r, _, _ when glyphs && line = 0 && col = 1 -> label r
+    | _, Some f, _ when glyphs && line = size - 1 && col = width - 2 -> label f
     | _, _, Some p when glyphs && line = size / 2 && col = width / 2 ->
         background bg ^ foreground (piece_color p) ^ glyph p.kind
     | _ -> background bg ^ " "
