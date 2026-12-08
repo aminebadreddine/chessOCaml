@@ -183,8 +183,9 @@ explorer.exe "$(wslpath -w _build_web/default/web/index.html)"   # Windows (WSL)
 ```
 
 Click a piece to see its moves, then click a highlighted square. The buttons and
-the text box do what the terminal commands do. Under "Computer plays", choosing
-"both sides" watches it play itself.
+the text box do what the terminal commands do. The White and Black menus choose
+who plays each side: Manual (you click the moves) or the computer at Easy,
+Medium or Hard. Set both to a computer level to watch it play itself.
 
 The page is built only in the `web` profile, so a plain `dune build` never needs
 these packages.
