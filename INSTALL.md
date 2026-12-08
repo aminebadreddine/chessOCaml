@@ -95,7 +95,7 @@ Ran: 1 tests in: 0.11 seconds.
 OK
 Ran: 24 tests in: 0.17 seconds.
 OK
-Ran: 27 tests in: 0.59 seconds.
+Ran: 28 tests in: 0.61 seconds.
 OK
 Ran: 8 tests in: 1.33 seconds.
 OK
