@@ -109,8 +109,8 @@ a normal `dune build` deletes outputs that only exist in another profile.
 
 The foundation is complete and tested: squares, pieces, moves, castling
 rights, the board, positions, game history with undo and repetition counting,
-and FEN both ways. `dune test` runs 232 foundation checks, 201 interface
-checks, and an end-to-end test that plays the program, all green.
+and FEN both ways. `dune test` runs four test suites and an end-to-end test
+that plays the program, all green (see [Testing](#testing)).
 
 Every chess rule that is a property of a *single move* is implemented —
 ordinary moves and captures, en passant, promotion, castling including the
@@ -124,7 +124,7 @@ checkmate, stalemate and the draw rules are detected, and the game can be
 played in the terminal or the browser, against a person or the computer, or
 watched with the computer playing both sides.
 
-## What is left, and whose it is
+## Who owns what
 
 | Owner | Module | State |
 |---|---|---|
@@ -133,10 +133,6 @@ watched with the computer playing both sides.
 | Shehroze | `Rules` | **done** |
 | Amine | `Notation`, `Render`, `Persist`, game loop | **done**: `Render` (terminal and SVG), `Persist`, the game loop (`Command`, `Session`, `View`, `bin/main.ml`), `Notation` (typing moves in long algebraic notation, showing them in standard algebraic notation), and the browser version (`Click`, `web/`) |
 | Jah | `Bot`, tests | **done**: three strategies, with tests |
-
-The drafted interfaces exist so that everything compiles and nobody is blocked.
-**They are drafts.** The owner should change their own `.mli` as they learn
-what the module actually needs, and announce the change in the group chat.
 
 `Fen.to_position` is the thing to reach for when writing tests: it builds any
 position from one line of text, so a test case is a FEN string rather than a
